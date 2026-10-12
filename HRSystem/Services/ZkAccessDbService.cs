@@ -107,7 +107,7 @@ namespace HRSystem.Services
 
             using (token)
             {
-                return await WindowsIdentity.RunImpersonated(token, async () => await action());
+                return await WindowsIdentity.RunImpersonatedAsync(token, action);
             }
         }
 
@@ -147,7 +147,7 @@ namespace HRSystem.Services
                         {
                             var matchRoot = Regex.Match(path, @"^(\\\\[^\\]+\\[^\\]+)");
                             string root = matchRoot.Success ? matchRoot.Groups[1].Value : path;
-                            return Directory.Exists(root) || File.Exists(path);
+                            return File.Exists(path) || Directory.Exists(root);
                         });
                     }
                     catch { }
@@ -220,6 +220,32 @@ namespace HRSystem.Services
                     {
                         return (true, "تم تسجيل الدخول بنجاح.");
                     }
+
+                    // Fallback: If username doesn't have domain and failed, try with IP\username
+                    if (!username.Contains('\\') && !string.IsNullOrEmpty(ipOrHost))
+                    {
+                        try
+                        {
+                            var psiFallback = new ProcessStartInfo("net", $"use \"{shareRoot}\" \"{password}\" /user:\"{ipOrHost}\\{username}\" /persistent:no")
+                            {
+                                CreateNoWindow = true,
+                                UseShellExecute = false,
+                                RedirectStandardOutput = true,
+                                RedirectStandardError = true
+                            };
+                            using var procFallback = Process.Start(psiFallback);
+                            if (procFallback != null)
+                            {
+                                await procFallback.WaitForExitAsync();
+                                if (procFallback.ExitCode == 0)
+                                {
+                                    return (true, $"تم تسجيل الدخول بنجاح باسم ({ipOrHost}\\{username}).");
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
                     if (!string.IsNullOrWhiteSpace(err))
                     {
                         return (false, $"فشل تسجيل الدخول ببيانات الاعتماد: {err.Trim()}");
@@ -274,8 +300,11 @@ namespace HRSystem.Services
 
             // 2. Check PC Reachability (Port 3389 / Port 445)
             var stepHost = new DiagnosticStep { Title = $"الوصول لجهاز الكمبيوتر بالفرع ({ipOrHost})" };
-            bool rdpOpen = await CheckTcpPortAsync(ipOrHost, 3389, 1500);
-            bool smbOpen = await CheckTcpPortAsync(ipOrHost, 445, 1500);
+            var taskRdp = CheckTcpPortAsync(ipOrHost, 3389, 1500);
+            var taskSmb = CheckTcpPortAsync(ipOrHost, 445, 1500);
+            await Task.WhenAll(taskRdp, taskSmb);
+            bool rdpOpen = taskRdp.Result;
+            bool smbOpen = taskSmb.Result;
 
             if (rdpOpen || smbOpen)
             {
@@ -321,7 +350,16 @@ namespace HRSystem.Services
                 {
                     stepAuth.Passed = false;
                     stepAuth.Details = authMsg;
-                    stepAuth.Recommendation = "تأكد من صحة اسم المستخدم وكلمة المرور الخاصة بويندوز جهاز الفرع.";
+                    string rec = "تأكد من صحة اسم المستخدم وكلمة المرور الخاصة بويندوز جهاز الفرع.";
+                    if (username.Equals("eman05", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rec = "تنبيه: الحساب الصحيح لهذا الفرع هو (eman06) وليس (eman05). يرجى كتابة eman06 بدلاً من eman05.";
+                    }
+                    else if (authMsg.Contains("86") || authMsg.Contains("1326") || authMsg.Contains("password is not correct"))
+                    {
+                        rec = "خطأ في بيانات الدخول (System error 86 / 1326). تأكد من اسم المستخدم الدقيق لجهاز الويندوز وكلمة المرور وحالة الأحرف (Caps Lock).";
+                    }
+                    stepAuth.Recommendation = rec;
                     result.Steps.Add(stepAuth);
                     result.Success = false;
                     result.Summary = "فشل تسجيل الدخول لجهاز الفرع ببيانات الاعتماد المدخلة.";
@@ -335,139 +373,166 @@ namespace HRSystem.Services
                 result.Steps.Add(stepAuth);
             }
 
-            // 5. Check File Existence
-            var stepFile = new DiagnosticStep { Title = "الوصول لملف قاعدة البيانات (att2000.mdb)" };
-            bool fileExists = false;
-            string? accessError = null;
-
-            try
+            // 5, 6, 7: File check, Database read, and Folder write permission
+            // MUST run under impersonated network credentials for LocalSystem service
+            await ExecuteWithNetworkCredentialsAsync(cleanPath, username, password, async () =>
             {
-                if (File.Exists(cleanPath))
+                // 5. Check File Existence
+                var stepFile = new DiagnosticStep { Title = "الوصول لملف قاعدة البيانات (att2000.mdb)" };
+                bool fileExists = false;
+                string? accessError = null;
+
+                try
                 {
-                    fileExists = true;
+                    if (File.Exists(cleanPath))
+                    {
+                        fileExists = true;
+                    }
+                    else
+                    {
+                        var dir = Path.GetDirectoryName(cleanPath);
+                        if (!string.IsNullOrEmpty(dir))
+                        {
+                            Directory.GetFiles(dir);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    accessError = ex.Message;
+                }
+
+                if (fileExists)
+                {
+                    stepFile.Passed = true;
+                    stepFile.Details = "تم العثور على ملف قاعدة بيانات ZKTeco بنجاح وقراءته عبر مسار الشير.";
+                    result.Steps.Add(stepFile);
+                }
+                else if (!string.IsNullOrEmpty(accessError) && (accessError.Contains("password", StringComparison.OrdinalIgnoreCase) || accessError.Contains("denied", StringComparison.OrdinalIgnoreCase) || accessError.Contains("logon", StringComparison.OrdinalIgnoreCase)))
+                {
+                    stepFile.Passed = false;
+                    stepFile.Details = "تم رفض الوصول: جهاز الفرع يطلب اسم مستخدم وكلمة مرور لويندوز (Password-Protected Sharing) أو صلاحيات الحساب غير كافية.";
+                    stepFile.Recommendation = "أدخل اسم المستخدم وكلمة المرور لجهاز الفرع في الخانات الظاهرة بالأعلى واضغط (فحص وتشغيل الاتصال).";
+                    result.Steps.Add(stepFile);
+                    result.Success = false;
+                    result.Summary = "تم رفض الوصول: يرجى كتابة اسم المستخدم وكلمة المرور الخاصة بويندوز جهاز الفرع.";
+                    return false;
                 }
                 else
                 {
-                    var dir = Path.GetDirectoryName(cleanPath);
-                    if (!string.IsNullOrEmpty(dir))
-                    {
-                        Directory.GetFiles(dir);
-                    }
+                    stepFile.Passed = false;
+                    stepFile.Details = string.IsNullOrEmpty(accessError) 
+                        ? $"الملف غير موجود في المسار المحدد: {cleanPath}" 
+                        : $"تعذر قراءة المسار: {accessError}";
+                    stepFile.Recommendation = "تأكد من اسم الشير واسم الملف (مثلاً تأكد أن مجلد ZKTeco معمول له Share باسم ZKTeco، وأن اسم الملف att2000.mdb داخل المجلد).";
+                    result.Steps.Add(stepFile);
                 }
-            }
-            catch (Exception ex)
-            {
-                accessError = ex.Message;
-            }
 
-            if (fileExists)
-            {
-                stepFile.Passed = true;
-                stepFile.Details = "تم العثور على ملف قاعدة بيانات ZKTeco بنجاح وقراءته عبر مسار الشير.";
-                result.Steps.Add(stepFile);
-            }
-            else if (!string.IsNullOrEmpty(accessError) && (accessError.Contains("password", StringComparison.OrdinalIgnoreCase) || accessError.Contains("denied", StringComparison.OrdinalIgnoreCase) || accessError.Contains("logon", StringComparison.OrdinalIgnoreCase)))
-            {
-                stepFile.Passed = false;
-                stepFile.Details = "تم رفض الوصول: جهاز الفرع يطلب اسم مستخدم وكلمة مرور لويندوز (Password-Protected Sharing) أو صلاحيات الحساب غير كافية.";
-                stepFile.Recommendation = "أدخل اسم المستخدم وكلمة المرور لجهاز الفرع في الخانات الظاهرة بالأعلى واضغط (فحص وتشغيل الاتصال).";
-                result.Steps.Add(stepFile);
-                result.Success = false;
-                result.Summary = "تم رفض الوصول: يرجى كتابة اسم المستخدم وكلمة المرور الخاصة بويندوز جهاز الفرع.";
-                return result;
-            }
-            else
-            {
-                stepFile.Passed = false;
-                stepFile.Details = string.IsNullOrEmpty(accessError) 
-                    ? $"الملف غير موجود في المسار المحدد: {cleanPath}" 
-                    : $"تعذر قراءة المسار: {accessError}";
-                stepFile.Recommendation = "تأكد من اسم الشير واسم الملف (مثلاً تأكد أن مجلد ZKTeco معمول له Share باسم ZKTeco، وأن اسم الملف att2000.mdb داخل المجلد).";
-                result.Steps.Add(stepFile);
-            }
-
-            // 6. Check OleDb Jet 4.0 / ACE Connection
-            if (fileExists)
-            {
-                var stepDb = new DiagnosticStep { Title = "قراءة بيانات ZKTeco (OLEDB Jet 4.0 / ACE)" };
-                string? tempFile = null;
-                try
+                // 6. Check OleDb Jet 4.0 / ACE Connection
+                if (fileExists)
                 {
-                    string openPath = cleanPath;
-                    if (cleanPath.StartsWith(@"\\"))
-                    {
-                        tempFile = Path.Combine(Path.GetTempPath(), $"diag_{Guid.NewGuid():N}.mdb");
-                        using (var src = new FileStream(cleanPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                        using (var dst = new FileStream(tempFile, FileMode.Create, FileAccess.Write))
-                        {
-                            await src.CopyToAsync(dst);
-                        }
-                        openPath = tempFile;
-                    }
-
+                    var stepDb = new DiagnosticStep { Title = "قراءة بيانات ZKTeco (OLEDB Jet 4.0 / ACE)" };
+                    string? tempFile = null;
                     OleDbConnection? conn = null;
                     try
                     {
-                        conn = new OleDbConnection(BuildConnectionString(openPath));
-                        await conn.OpenAsync();
-                    }
-                    catch
-                    {
-                        conn?.Dispose();
-                        conn = new OleDbConnection(BuildConnectionString(openPath, ace: true));
-                        await conn.OpenAsync();
-                    }
+                        try
+                        {
+                            // 1. Try opening directly over network SMB (super fast, no full file copy)
+                            try
+                            {
+                                conn = new OleDbConnection(BuildConnectionString(cleanPath));
+                                conn.Open();
+                            }
+                            catch
+                            {
+                                conn?.Dispose();
+                                conn = new OleDbConnection(BuildConnectionString(cleanPath, ace: true));
+                                conn.Open();
+                            }
+                        }
+                        catch
+                        {
+                            // 2. If direct open over network fails, fallback to copying locally to temp
+                            conn?.Dispose();
+                            conn = null;
+                            if (cleanPath.StartsWith(@"\\"))
+                            {
+                                tempFile = Path.Combine(Path.GetTempPath(), $"diag_{Guid.NewGuid():N}.mdb");
+                                using (var src = new FileStream(cleanPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                                using (var dst = new FileStream(tempFile, FileMode.Create, FileAccess.Write))
+                                {
+                                    src.CopyTo(dst);
+                                }
+                                try
+                                {
+                                    conn = new OleDbConnection(BuildConnectionString(tempFile));
+                                    conn.Open();
+                                }
+                                catch
+                                {
+                                    conn?.Dispose();
+                                    conn = new OleDbConnection(BuildConnectionString(tempFile, ace: true));
+                                    conn.Open();
+                                }
+                            }
+                        }
 
-                    using (conn)
-                    {
-                        using var cmd = conn.CreateCommand();
-                        cmd.CommandText = "SELECT COUNT(*) FROM USERINFO";
-                        var count = await cmd.ExecuteScalarAsync();
+                        if (conn == null) throw new Exception("تعذر فتح قاعدة البيانات بالمسار المباشر أو النسخة المؤقتة.");
 
-                        stepDb.Passed = true;
-                        stepDb.Details = $"الاتصال بقاعدة بيانات ZKTeco وقراءتها ناجح بنسبة 100%! عدد الموظفين المسجلين حالياً: {count}";
+                        using (conn)
+                        {
+                            using var cmd = conn.CreateCommand();
+                            cmd.CommandText = "SELECT COUNT(*) FROM USERINFO";
+                            var count = cmd.ExecuteScalar();
+
+                            stepDb.Passed = true;
+                            stepDb.Details = $"الاتصال بقاعدة بيانات ZKTeco وقراءتها ناجح بنسبة 100%! عدد الموظفين المسجلين حالياً: {count}";
+                            result.Steps.Add(stepDb);
+
+                            result.Success = true;
+                            result.Summary = $"تم الاتصال بنجاح بقاعدة بيانات ZKTeco! عدد الموظفين المسجلين: {count}";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        stepDb.Passed = false;
+                        stepDb.Details = $"فشل فتح ملف الأكسيس: {ex.Message}";
+                        stepDb.Recommendation = "تأكد من عدم وجود كلمة مرور لقاعدة بيانات Access أو أن الملف غير تالف.";
                         result.Steps.Add(stepDb);
-
-                        result.Success = true;
-                        result.Summary = $"تم الاتصال بنجاح بقاعدة بيانات ZKTeco! عدد الموظفين المسجلين: {count}";
                     }
-                }
-                catch (Exception ex)
-                {
-                    stepDb.Passed = false;
-                    stepDb.Details = $"فشل فتح ملف الأكسيس: {ex.Message}";
-                    stepDb.Recommendation = "تأكد من عدم وجود كلمة مرور لقاعدة بيانات Access أو أن الملف غير تالف.";
-                    result.Steps.Add(stepDb);
-                }
-                finally
-                {
-                    if (tempFile != null && File.Exists(tempFile))
+                    finally
                     {
-                        try { File.Delete(tempFile); } catch { }
+                        if (tempFile != null && File.Exists(tempFile))
+                        {
+                            try { File.Delete(tempFile); } catch { }
+                        }
                     }
+
+                    // 7. Check Folder Write Permission
+                    var stepWrite = new DiagnosticStep { Title = "صلاحية الكتابة والتعديل (Write Permission)" };
+                    try
+                    {
+                        string folder = Path.GetDirectoryName(cleanPath) ?? cleanPath;
+                        string testWriteFile = Path.Combine(folder, $"zk_perm_test_{Guid.NewGuid():N}.tmp");
+                        await File.WriteAllTextAsync(testWriteFile, "test");
+                        File.Delete(testWriteFile);
+                        stepWrite.Passed = true;
+                        stepWrite.Details = "صلاحية الكتابة مفعلة بالكامل! يمكنك إضافة وتعديل الموظفين مباشرة لقاعدة بيانات ZK من السيستم.";
+                    }
+                    catch (Exception ex)
+                    {
+                        stepWrite.Passed = false;
+                        stepWrite.Details = $"صلاحية القراءة تعمل بنجاح (يمكن استعراض الموظفين)، ولكن صلاحية الكتابة مغلقة على مجلد الفرع ZKTeco.\nالسبب: {ex.Message}";
+                        stepWrite.Recommendation = "إذا كنت ترغب بإضافة موظفين من السيستم لقاعدة بيانات ZKTeco:\n" +
+                                                   "1. على جهاز الفرع، كليك يمين على مجلد ZKTeco -> Properties -> تبويب Security -> أضف Everyone وفعّل Modify.\n" +
+                                                   "2. من تبويب Sharing -> Advanced Sharing -> Permissions تأكد من تفعيل Change أو Full Control.";
+                    }
+                    result.Steps.Add(stepWrite);
                 }
 
-                // 7. Check Folder Write Permission
-                var stepWrite = new DiagnosticStep { Title = "صلاحية الكتابة والتعديل (Write Permission)" };
-                try
-                {
-                    string folder = Path.GetDirectoryName(cleanPath) ?? cleanPath;
-                    string testWriteFile = Path.Combine(folder, $"zk_perm_test_{Guid.NewGuid():N}.tmp");
-                    await File.WriteAllTextAsync(testWriteFile, "test");
-                    File.Delete(testWriteFile);
-                    stepWrite.Passed = true;
-                    stepWrite.Details = "صلاحية الكتابة مفعلة بالكامل! يمكنك إضافة وتعديل الموظفين مباشرة لقاعدة بيانات ZK من السيستم.";
-                }
-                catch (Exception ex)
-                {
-                    stepWrite.Passed = false;
-                    stepWrite.Details = $"صلاحية القراءة تعمل بنجاح (يمكن استعراض الموظفين)، ولكن صلاحية الكتابة مغلقة على مجلد الفرع ZKTeco.\nالسبب: {ex.Message}";
-                    stepWrite.Recommendation = "إذا كنت ترغب بإضافة موظفين من السيستم لقاعدة بيانات ZKTeco:\n" +
-                                               "1. على جهاز الفرع، كليك يمين على مجلد ZKTeco -> Properties -> تبويب Security -> أضف Everyone وفعّل Modify.\n" +
-                                               "2. من تبويب Sharing -> Advanced Sharing -> Permissions تأكد من تفعيل Change أو Full Control.";
-                }
-                result.Steps.Add(stepWrite);
-            }
+                return true;
+            });
 
             if (!result.Success)
             {
@@ -514,30 +579,50 @@ namespace HRSystem.Services
                 string? tempFile = null;
                 try
                 {
-                    string openPath = mdbPath;
-                    if (mdbPath.StartsWith(@"\\"))
-                    {
-                        tempFile = Path.Combine(Path.GetTempPath(), $"zk_{Guid.NewGuid():N}.mdb");
-                        using (var src = new FileStream(mdbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                        using (var dst = new FileStream(tempFile, FileMode.Create, FileAccess.Write))
-                        {
-                            await src.CopyToAsync(dst);
-                        }
-                        openPath = tempFile;
-                    }
-
                     OleDbConnection? conn = null;
                     try
                     {
-                        conn = new OleDbConnection(BuildConnectionString(openPath));
-                        await conn.OpenAsync();
+                        // 1. Try opening directly over network SMB (super fast)
+                        try
+                        {
+                            conn = new OleDbConnection(BuildConnectionString(mdbPath));
+                            conn.Open();
+                        }
+                        catch
+                        {
+                            conn?.Dispose();
+                            conn = new OleDbConnection(BuildConnectionString(mdbPath, ace: true));
+                            conn.Open();
+                        }
                     }
                     catch
                     {
+                        // 2. Fallback to copying locally
                         conn?.Dispose();
-                        conn = new OleDbConnection(BuildConnectionString(openPath, ace: true));
-                        await conn.OpenAsync();
+                        conn = null;
+                        if (mdbPath.StartsWith(@"\\"))
+                        {
+                            tempFile = Path.Combine(Path.GetTempPath(), $"zk_{Guid.NewGuid():N}.mdb");
+                            using (var src = new FileStream(mdbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                            using (var dst = new FileStream(tempFile, FileMode.Create, FileAccess.Write))
+                            {
+                                src.CopyTo(dst);
+                            }
+                            try
+                            {
+                                conn = new OleDbConnection(BuildConnectionString(tempFile));
+                                conn.Open();
+                            }
+                            catch
+                            {
+                                conn?.Dispose();
+                                conn = new OleDbConnection(BuildConnectionString(tempFile, ace: true));
+                                conn.Open();
+                            }
+                        }
                     }
+
+                    if (conn == null) throw new Exception("تعذر الاتصال بملف قاعدة بيانات ZKTeco.");
 
                     using (conn)
                     {

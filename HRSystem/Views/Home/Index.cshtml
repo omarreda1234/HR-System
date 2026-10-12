@@ -113,20 +113,38 @@
 
 <div class="animate__animated animate__fadeIn">
     <!-- Header -->
-    <div class="dashboard-header d-flex justify-content-between align-items-center mb-4">
+    <div class="dashboard-header d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
         <div>
-            <h3 class="fw-bold text-dark mb-1">
-                سجل الحضور والانصراف اللحظي
-                <span id="deviceStatsBadge" class="badge bg-info-soft text-info ms-2 fs-6 p-2 rounded-pill" style="cursor: pointer;" data-bs-toggle="modal" data-bs-target="#missingDevicesModal">
+            <h3 class="fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2">
+                <span>سجل الحضور والانصراف اللحظي</span>
+                <span id="deviceStatsBadge" class="badge bg-info-soft text-info fs-6 p-2 rounded-pill" style="cursor: pointer;" data-bs-toggle="modal" data-bs-target="#missingDevicesModal" title="عرض الأجهزة التي لم تسجل بصمات اليوم">
                     <i class="fas fa-sync fa-spin me-1"></i> جاري التحميل...
                 </span>
-                <span id="autoSyncBadge" class="badge bg-light text-secondary ms-1 fs-6 p-2 rounded-pill border" title="حالة السحب التلقائي (يعمل دورياً كل دقيقتين)">
-                    <i class="fas fa-robot me-1 text-primary"></i> <span id="autoSyncText">السحب التلقائي: نشط (كل دقيقتين)</span>
+                <span id="autoSyncBadge" class="badge bg-light text-secondary fs-6 p-2 rounded-pill border" style="cursor: pointer;" data-bs-toggle="modal" data-bs-target="#syncSettingsModal" title="انقر لتعديل وقت السحب التلقائي لأجهزة البصمة">
+                    <i class="fas fa-robot me-1 text-primary"></i> <span id="autoSyncText">السحب التلقائي: جاري التحميل...</span>
+                    <i class="fas fa-cog ms-1 text-muted" title="إعدادات السحب"></i>
                 </span>
             </h3>
             <p class="text-muted small mb-0">مراقبة حية لجميع عمليات البصمة عبر الفروع</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <!-- قائمة التحكم في وتيرة تحديث الشاشة للمستخدم لمنع التفريز -->
+            <div class="dropdown">
+                <button class="btn btn-outline-secondary rounded-pill px-3 py-2 fw-semibold dropdown-toggle shadow-sm bg-white" type="button" id="refreshRateDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="تحديد وتيرة تحديث الشاشة تلقائياً">
+                    <i class="fas fa-desktop text-primary me-1"></i> <span id="refreshRateLabel">تحديث الشاشة: كل دقيقة</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-4 p-2 text-end" style="min-width: 260px; z-index: 1050;">
+                    <li><div class="dropdown-header text-muted fw-bold pb-1"><i class="fas fa-eye me-1"></i> التحديث التلقائي للشاشة:</div></li>
+                    <li><a class="dropdown-item rounded-3 py-2 set-refresh-rate" href="javascript:void(0)" data-seconds="0"><i class="fas fa-pause-circle text-danger me-2"></i> إيقاف التحديث (يدوي فقط - بدون أي تفريز)</a></li>
+                    <li><a class="dropdown-item rounded-3 py-2 set-refresh-rate" href="javascript:void(0)" data-seconds="30"><i class="fas fa-bolt text-warning me-2"></i> كل 30 ثانية</a></li>
+                    <li><a class="dropdown-item rounded-3 py-2 set-refresh-rate active" href="javascript:void(0)" data-seconds="60"><i class="fas fa-check-circle text-success me-2"></i> كل 1 دقيقة (افتراضي)</a></li>
+                    <li><a class="dropdown-item rounded-3 py-2 set-refresh-rate" href="javascript:void(0)" data-seconds="300"><i class="fas fa-stopwatch text-info me-2"></i> كل 5 دقائق</a></li>
+                    <li><a class="dropdown-item rounded-3 py-2 set-refresh-rate" href="javascript:void(0)" data-seconds="900"><i class="fas fa-hourglass-half text-secondary me-2"></i> كل 15 دقيقة</a></li>
+                    <li><hr class="dropdown-divider my-2"></li>
+                    <li><a class="dropdown-item rounded-3 py-2 text-primary fw-bold" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#syncSettingsModal"><i class="fas fa-sliders-h me-2"></i> ضبط وقت سحب أجهزة البصمة (السيرفر)...</a></li>
+                </ul>
+            </div>
+
             @if (ViewBag.Calculate == true)
             {
                 <button id="btnCalculate" class="btn btn-outline-danger rounded-pill px-4 fw-bold">
@@ -149,7 +167,7 @@
                class="btn btn-outline-success border-2 rounded-pill px-4 fw-bold">
                 <i class="fas fa-file-excel me-1"></i> تصدير Excel
             </a>
-            <button id="btnRefresh" class="btn btn-gradient rounded-pill px-4">
+            <button id="btnRefresh" class="btn btn-gradient rounded-pill px-4" title="تحديث السجل الآن">
                 <i class="fas fa-sync-alt me-1"></i> تحديث يدوي
             </button>
         </div>
@@ -311,6 +329,7 @@
 </div>
 
 @section Modals {
+    <!-- Modal أجهزة لم تسجل بصمات اليوم -->
     <div class="modal fade" id="missingDevicesModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
@@ -327,6 +346,63 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal إعدادات سحب حركات أجهزة البصمة بالسيرفر -->
+    <div class="modal fade" id="syncSettingsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); border-radius: 20px 20px 0 0;">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-sliders-h me-2"></i> إعدادات سحب أجهزة البصمة (السيرفر)</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4 text-end">
+                    <div class="alert alert-info border-0 rounded-4 small mb-4" style="background: #ebf8fa; border-right: 4px solid #17a2b8 !important;">
+                        <i class="fas fa-info-circle me-1 text-info"></i>
+                        <strong>تنبيه لمنع تجميد الشاشات:</strong> السحب الدوري لـ 55 جهاز يستغرق وقتاً عبر الشبكة والـ VPN. ينصح بضبط وقت السحب كل <strong>15 إلى 30 دقيقة</strong> لضمان عمل السيرفر والشاشات بسلاسة بدون بطء أو تجميد في القراءة.
+                    </div>
+
+                    <div class="mb-4 d-flex justify-content-between align-items-center p-3 rounded-4 bg-light border">
+                        <div>
+                            <div class="fw-bold text-dark fs-6">السحب التلقائي الدوري للأجهزة</div>
+                            <div class="text-muted small">يقوم السيرفر بسحب الحركات الجديدة تلقائياً في الخلفية</div>
+                        </div>
+                        <div class="form-check form-switch fs-4">
+                            <input class="form-check-input" type="checkbox" id="syncEnabledSwitch" checked role="switch" style="cursor: pointer;">
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold text-dark mb-2">تحديد وقت التكرار (كل كم دقيقة يسحب السيرفر؟):</label>
+                        
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <button type="button" class="btn btn-outline-primary rounded-pill px-3 btn-quick-interval" data-minutes="5">5 دقائق</button>
+                            <button type="button" class="btn btn-outline-primary rounded-pill px-3 btn-quick-interval" data-minutes="10">10 دقائق</button>
+                            <button type="button" class="btn btn-primary rounded-pill px-3 btn-quick-interval active" data-minutes="15">15 دقيقة (موصى به)</button>
+                            <button type="button" class="btn btn-outline-primary rounded-pill px-3 btn-quick-interval" data-minutes="30">30 دقيقة</button>
+                            <button type="button" class="btn btn-outline-primary rounded-pill px-3 btn-quick-interval" data-minutes="60">ساعة (60 د)</button>
+                            <button type="button" class="btn btn-outline-primary rounded-pill px-3 btn-quick-interval" data-minutes="120">ساعتان (120 د)</button>
+                        </div>
+
+                        <div class="input-group">
+                            <span class="input-group-text bg-white border-end-0"><i class="fas fa-stopwatch text-primary"></i></span>
+                            <input type="number" id="syncIntervalInput" class="form-control text-center fw-bold fs-5" min="1" max="1440" value="15" placeholder="عدد الدقائق">
+                            <span class="input-group-text bg-light fw-bold border-start-0">دقيقة</span>
+                        </div>
+                        <div class="form-text small text-muted mt-1">يمكنك إدخال أي عدد دقائق مخصص تريده (مثلاً: 20 أو 45 دقيقة).</div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center pt-3 border-top gap-2 flex-wrap">
+                        <button type="button" id="btnTriggerSyncNow" class="btn btn-outline-warning text-dark rounded-pill px-3 shadow-sm fw-semibold">
+                            <i class="fas fa-bolt me-1 text-warning"></i> سحب فوري لكل الأجهزة الآن
+                        </button>
+                        <button type="button" id="btnSaveSyncSettings" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">
+                            <i class="fas fa-check me-1"></i> حفظ وتطبيق الإعدادات
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 }
 
 @section Scripts {
@@ -337,15 +413,50 @@
         let syncedDeviceIds = [];
         let syncingDeviceIds = []; // Track devices currently syncing
 
+        // إدارة التحديث التلقائي للشاشة لمنع التفريز
+        let uiRefreshTimer = null;
+        let uiRefreshSeconds = parseInt(localStorage.getItem('hr_dashboard_refresh_seconds') || '60', 10);
+
+        function setUiRefreshRate(seconds, save = true) {
+            if (uiRefreshTimer) {
+                clearInterval(uiRefreshTimer);
+                uiRefreshTimer = null;
+            }
+
+            uiRefreshSeconds = seconds;
+            if (save) {
+                localStorage.setItem('hr_dashboard_refresh_seconds', seconds);
+            }
+
+            $('.set-refresh-rate').removeClass('active');
+            $(`.set-refresh-rate[data-seconds="${seconds}"]`).addClass('active');
+
+            let label = "تحديث الشاشة: يدوي";
+            if (seconds === 30) label = "تحديث: كل 30 ثانية";
+            else if (seconds === 60) label = "تحديث: كل دقيقة";
+            else if (seconds === 300) label = "تحديث: كل 5 دقائق";
+            else if (seconds === 900) label = "تحديث: كل 15 دقيقة";
+            else if (seconds > 0) label = `تحديث: كل ${Math.round(seconds / 60)} د`;
+
+            $('#refreshRateLabel').text(label);
+
+            if (seconds > 0) {
+                uiRefreshTimer = setInterval(function() {
+                    updateDashboard(false); // تحديث دوري هادئ بدون تفريز ولا حجب للجدول!
+                }, seconds * 1000);
+            }
+        }
+
         $(document).ready(function() {
             loadStats();
             loadAutoSyncStatus();
+            setUiRefreshRate(uiRefreshSeconds, false);
 
             $('#filterForm').on('submit', function(e) {
                 e.preventDefault();
                 clearTimeout(searchTimer);
                 currentPage = 1;
-                updateDashboard();
+                updateDashboard(true);
             });
 
             $(document).on('keydown', '#dashboardSearch', function(e) {
@@ -353,22 +464,22 @@
                     e.preventDefault();
                     clearTimeout(searchTimer);
                     currentPage = 1;
-                    updateDashboard();
+                    updateDashboard(true);
                 }
             });
 
             $(document).on('click', '#btnRefresh', function() {
-                updateDashboard();
+                updateDashboard(true);
             });
 
             $(document).on('click', '#btnCalculate', function() {
                 isCalculatedMode = !isCalculatedMode;
-                updateDashboard();
+                updateDashboard(true);
             });
 
             $(document).on('click', '.update-page', function() {
                 currentPage = $(this).data('page');
-                updateDashboard();
+                updateDashboard(true);
             });
 
             let searchTimer;
@@ -376,21 +487,90 @@
                 clearTimeout(searchTimer);
                 currentPage = 1; // Reset to page 1 on search
                 searchTimer = setTimeout(function() {
-                    updateDashboard();
+                    updateDashboard(true);
                 }, 400); 
             });
 
             $(document).on('change', '.filter-input, #branchId, #deviceId', function() {
                 currentPage = 1;
-                updateDashboard();
+                updateDashboard(true);
             });
 
-            setInterval(function() {
-                updateDashboard();
-            }, 30000);
+            // اختيار معدل تحديث الشاشة للمستخدم
+            $(document).on('click', '.set-refresh-rate', function() {
+                const sec = parseInt($(this).data('seconds'), 10);
+                setUiRefreshRate(sec, true);
+                Toast.fire({
+                    icon: 'info',
+                    title: sec === 0 ? 'تم إيقاف التحديث التلقائي للشاشة' : 'تم تغيير معدل التحديث',
+                    text: sec === 0 ? 'لن يتم تحديث الشاشة تلقائياً، يمكنك القراءة بحرية تامة دون أي تفريز.' : `سيتم التحديث في الخلفية بهدوء كل ${sec >= 60 ? (sec/60) + ' دقيقة' : sec + ' ثانية'}.`
+                });
+            });
+
+            // أزرار الاختيار السريع في مودال إعدادات السحب
+            $(document).on('click', '.btn-quick-interval', function() {
+                $('.btn-quick-interval').removeClass('btn-primary active').addClass('btn-outline-primary');
+                $(this).removeClass('btn-outline-primary').addClass('btn-primary active');
+                const mins = $(this).data('minutes');
+                $('#syncIntervalInput').val(mins);
+            });
+
+            // حفظ إعدادات سحب السيرفر
+            $(document).on('click', '#btnSaveSyncSettings', function() {
+                const minutes = parseInt($('#syncIntervalInput').val(), 10);
+                const isEnabled = $('#syncEnabledSwitch').is(':checked');
+
+                if (!minutes || minutes < 1) {
+                    Toast.fire({ icon: 'error', title: 'تنبيه', text: 'يرجى إدخال عدد دقائق صحيح (دقيقة واحدة على الأقل).' });
+                    return;
+                }
+
+                const $btn = $(this);
+                $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> جاري الحفظ...');
+
+                $.ajax({
+                    url: '/Home/UpdateAutoSyncSettings',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({ intervalMinutes: minutes, isEnabled: isEnabled }),
+                    success: function(res) {
+                        $btn.prop('disabled', false).html('<i class="fas fa-check me-1"></i> حفظ وتطبيق الإعدادات');
+                        if (res.success) {
+                            Toast.fire({ icon: 'success', title: 'تم الحفظ بنجاح', text: res.message });
+                            $('#syncSettingsModal').modal('hide');
+                            loadAutoSyncStatus();
+                        } else {
+                            Toast.fire({ icon: 'error', title: 'خطأ', text: res.message });
+                        }
+                    },
+                    error: function() {
+                        $btn.prop('disabled', false).html('<i class="fas fa-check me-1"></i> حفظ وتطبيق الإعدادات');
+                        Toast.fire({ icon: 'error', title: 'خطأ', text: 'حدث خطأ أثناء حفظ الإعدادات.' });
+                    }
+                });
+            });
+
+            // بدء سحب فوري شامل لجميع الأجهزة الآن
+            $(document).on('click', '#btnTriggerSyncNow', function() {
+                const $btn = $(this);
+                $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> جاري البدء...');
+
+                $.post('/Home/TriggerImmediateSync', function(res) {
+                    $btn.prop('disabled', false).html('<i class="fas fa-bolt me-1 text-warning"></i> سحب فوري لكل الأجهزة الآن');
+                    if (res.success) {
+                        Toast.fire({ icon: 'success', title: 'بدء السحب', text: res.message });
+                        loadAutoSyncStatus();
+                    } else {
+                        Toast.fire({ icon: 'error', title: 'خطأ', text: res.message });
+                    }
+                }).fail(function() {
+                    $btn.prop('disabled', false).html('<i class="fas fa-bolt me-1 text-warning"></i> سحب فوري لكل الأجهزة الآن');
+                    Toast.fire({ icon: 'error', title: 'خطأ', text: 'حدث خطأ في الاتصال بالخادم.' });
+                });
+            });
         });
 
-        function updateDashboard() {
+        function updateDashboard(isManual = false) {
             let formData = $('#filterForm').serialize();
             formData += "&page=" + currentPage;
             if (isCalculatedMode) {
@@ -399,8 +579,16 @@
             
             const targetUrl = '/Home/Index?' + formData;
             
-            $('#tableLoader').removeClass('d-none').addClass('d-flex');
-            $('.table-premium table').css('opacity', '0.3');
+            if (isManual) {
+                // فقط عند الضغط اليدوي أو الفلترة نظهر اللودر
+                $('#tableLoader').removeClass('d-none').addClass('d-flex');
+                $('.table-premium table').css('opacity', '0.3');
+            } else {
+                // في التحديث الدوري بالخلفية:
+                // لا نحجب الشاشة، لا إسبينر، ولا تقليل شفافية إطلاقاً!
+                // تظل البيانات مقروءة 100% أمام المستخدم بدون تجميد!
+                $('#btnRefresh i').addClass('fa-spin text-primary');
+            }
 
             $.get(targetUrl, function(html) {
                 const parser = new DOMParser();
@@ -410,9 +598,11 @@
                 const newContent = doc.querySelector('#dashboardContent').innerHTML;
                 $('#dashboardContent').html(newContent);
                 
-                // Update the buttons state in header if needed
-                const newHeaderActions = doc.querySelector('.dashboard-header .d-flex').innerHTML;
-                $('.dashboard-header .d-flex').html(newHeaderActions);
+                // Update calculate button if needed
+                const newCalcBtn = doc.querySelector('#btnCalculate');
+                if (newCalcBtn && $('#btnCalculate').length) {
+                    $('#btnCalculate').replaceWith(newCalcBtn);
+                }
                 
                 // Update export link
                 const exportUrl = '/Home/Export?' + formData;
@@ -420,16 +610,38 @@
                 
                 loadStats();
                 loadAutoSyncStatus();
+                $('#btnRefresh i').removeClass('fa-spin text-primary');
+            }).fail(function() {
+                $('#tableLoader').removeClass('d-flex').addClass('d-none');
+                $('.table-premium table').css('opacity', '1');
+                $('#btnRefresh i').removeClass('fa-spin text-primary');
             });
         }
 
         function loadAutoSyncStatus() {
             $.get('/Home/GetAutoSyncStatus', function(data) {
-                if (data && data.lastSyncTime) {
-                    $('#autoSyncText').text(`آخر سحب آلي: ${data.lastSyncTime} (${data.syncedCount}/${data.totalCount})`);
-                    $('#autoSyncBadge').removeClass('text-secondary text-danger').addClass('text-success border-success-subtle');
-                } else if (data && data.status) {
-                    $('#autoSyncText').text(`السحب التلقائي: ${data.status}`);
+                if (!data) return;
+
+                let intervalLabel = data.intervalMinutes ? `كل ${data.intervalMinutes} دقيقة` : 'دوري';
+                if (data.isEnabled === false) {
+                    $('#autoSyncText').html(`<span class="text-warning"><i class="fas fa-pause-circle me-1"></i>السحب التلقائي: متوقف</span>`);
+                    $('#autoSyncBadge').removeClass('text-secondary text-danger text-success text-primary border-success-subtle border-primary-subtle').addClass('text-warning border-warning-subtle');
+                } else if (data.status && data.status.startsWith('جاري')) {
+                    $('#autoSyncText').html(`<i class="fas fa-spinner fa-spin me-1"></i>${data.status}`);
+                    $('#autoSyncBadge').removeClass('text-secondary text-danger text-success text-warning border-success-subtle border-warning-subtle').addClass('text-primary border-primary-subtle');
+                } else if (data.lastSyncTime) {
+                    $('#autoSyncText').text(`آخر سحب آلي: ${data.lastSyncTime} (${data.syncedCount}/${data.totalCount}) - ${intervalLabel}`);
+                    $('#autoSyncBadge').removeClass('text-secondary text-danger text-primary text-warning border-primary-subtle border-warning-subtle').addClass('text-success border-success-subtle');
+                } else if (data.status) {
+                    $('#autoSyncText').text(`السحب التلقائي: ${data.status} (${intervalLabel})`);
+                }
+
+                // تحديث قيم المودال إذا لم يكن المستخدم يكتب حالياً
+                if ($('#syncIntervalInput').length && !$('#syncIntervalInput').is(':focus')) {
+                    $('#syncIntervalInput').val(data.intervalMinutes || 15);
+                    $('#syncEnabledSwitch').prop('checked', data.isEnabled !== false);
+                    $('.btn-quick-interval').removeClass('btn-primary active').addClass('btn-outline-primary');
+                    $(`.btn-quick-interval[data-minutes="${data.intervalMinutes}"]`).removeClass('btn-outline-primary').addClass('btn-primary active');
                 }
             });
         }

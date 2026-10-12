@@ -13,5 +13,14 @@ namespace HRSystem.Services
         {
             return _deviceLocks.GetOrAdd(deviceId, _ => new SemaphoreSlim(1, 1));
         }
+
+        public static void ResetLock(int deviceId)
+        {
+            _deviceLocks.AddOrUpdate(deviceId, _ => new SemaphoreSlim(1, 1), (_, old) =>
+            {
+                try { old.Dispose(); } catch { }
+                return new SemaphoreSlim(1, 1);
+            });
+        }
     }
 }

@@ -724,8 +724,44 @@ namespace HRSystem.Controllers
                 lastSyncTime = HRSystem.Services.AttendanceService.LastAutoSyncTime?.ToString("yyyy/MM/dd hh:mm:ss tt"),
                 syncedCount = HRSystem.Services.AttendanceService.LastSyncedDeviceCount,
                 totalCount = HRSystem.Services.AttendanceService.TotalActiveDeviceCount,
-                status = HRSystem.Services.AttendanceService.LastSyncStatus
+                status = HRSystem.Services.AttendanceService.LastSyncStatus,
+                intervalMinutes = HRSystem.Services.AttendanceService.IntervalMinutes,
+                isEnabled = HRSystem.Services.AttendanceService.IsAutoSyncEnabled
             });
+        }
+
+        public class AutoSyncSettingsDto
+        {
+            public int IntervalMinutes { get; set; }
+            public bool IsEnabled { get; set; }
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "SuperAdmin,HR")]
+        public IActionResult UpdateAutoSyncSettings([FromBody] AutoSyncSettingsDto dto)
+        {
+            if (dto == null || dto.IntervalMinutes < 1)
+            {
+                return Json(new { success = false, message = "يرجى تحديد وقت صالح بالدقائق (دقيقة واحدة على الأقل)." });
+            }
+
+            HRSystem.Services.AttendanceService.UpdateSettings(dto.IntervalMinutes, dto.IsEnabled, Directory.GetCurrentDirectory());
+            
+            return Json(new
+            {
+                success = true,
+                message = dto.IsEnabled
+                    ? $"تم ضبط وتيرة سحب أجهزة البصمة إلى كل {dto.IntervalMinutes} دقيقة بنجاح."
+                    : "تم إيقاف السحب التلقائي مؤقتاً بنجاح."
+            });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "SuperAdmin,HR")]
+        public IActionResult TriggerImmediateSync()
+        {
+            HRSystem.Services.AttendanceService.TriggerImmediateSyncRequested = true;
+            return Json(new { success = true, message = "تم إرسال أمر سحب فوري لجميع أجهزة البصمة بنجاح." });
         }
 
         private async Task<List<string>> ResolveEmployeeCodesAsync(string searchTerm)
