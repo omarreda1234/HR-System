@@ -20,7 +20,8 @@ builder.Services.AddScoped<HRSystem.Services.ZkAccessDbService>();
 
 
 builder.Services.AddDataProtection()
-    .PersistKeysToFileSystem(new System.IO.DirectoryInfo(System.IO.Path.Combine(builder.Environment.ContentRootPath, "App_Data", "Keys")));
+    .PersistKeysToFileSystem(new System.IO.DirectoryInfo(System.IO.Path.Combine(builder.Environment.ContentRootPath, "App_Data", "Keys")))
+    .SetApplicationName("HRSystem");
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {

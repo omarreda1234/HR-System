@@ -37,7 +37,7 @@ namespace HRSystem.Controllers
             {
                 branchId = currentUser.BranchId;
             }
-            else if (User.IsInRole("SuperAdmin") || User.IsInRole("HR"))
+            else if (User.IsInRole("SuperAdmin") || User.IsInRole("HR") || User.IsInRole("Admin"))
             {
                 // Let them use the branchId from the filter dropdown
             }

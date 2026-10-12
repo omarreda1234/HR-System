@@ -611,10 +611,14 @@
                 loadStats();
                 loadAutoSyncStatus();
                 $('#btnRefresh i').removeClass('fa-spin text-primary');
-            }).fail(function() {
+            }).fail(function(xhr) {
                 $('#tableLoader').removeClass('d-flex').addClass('d-none');
                 $('.table-premium table').css('opacity', '1');
                 $('#btnRefresh i').removeClass('fa-spin text-primary');
+
+                if (xhr && (xhr.status === 401 || xhr.status === 403)) {
+                    window.location.href = '/Account/Login?ReturnUrl=' + encodeURIComponent(window.location.pathname + window.location.search);
+                }
             });
         }
 
