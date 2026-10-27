@@ -30,7 +30,7 @@ namespace HRSystem.Controllers
         }
 
 
-        public async Task<IActionResult> Index(int? branchId, int? deviceId, DateTime? dateFrom, DateTime? dateTo, string searchTerm, bool calculate = false, int page = 1)
+        public async Task<IActionResult> Index(int? branchId, int? deviceId, List<int>? deviceIds, DateTime? dateFrom, DateTime? dateTo, string searchTerm, bool calculate = false, int page = 1)
         {
             var currentUser = await _userManager.GetUserAsync(User);
             if (User.IsInRole("BranchAdmin") && currentUser?.BranchId != null)
@@ -67,6 +67,37 @@ namespace HRSystem.Controllers
             int pageSize = 100; // حجم الصفحة المثالي
             var baseQuery = _context.Attendances.AsNoTracking();
 
+            // جمع وتوحيد معرفات أجهزة البصمة المحددة
+            var targetDeviceIds = new HashSet<int>();
+            if (deviceIds != null)
+            {
+                foreach (var id in deviceIds.Where(x => x > 0))
+                {
+                    targetDeviceIds.Add(id);
+                }
+            }
+            if (deviceId.HasValue && deviceId.Value > 0)
+            {
+                targetDeviceIds.Add(deviceId.Value);
+            }
+            if (Request?.Query != null && Request.Query.ContainsKey("deviceIds"))
+            {
+                foreach (var val in Request.Query["deviceIds"])
+                {
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        var parts = val.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                        foreach (var part in parts)
+                        {
+                            if (int.TryParse(part.Trim(), out int parsedId) && parsedId > 0)
+                            {
+                                targetDeviceIds.Add(parsedId);
+                            }
+                        }
+                    }
+                }
+            }
+
             // تحسين الفلترة بالفرع لتجنب الـ Join المتكرر
             if (branchId.HasValue && branchId.Value > 0)
             {
@@ -78,8 +109,19 @@ namespace HRSystem.Controllers
                 baseQuery = baseQuery.Where(l => deviceIdsInBranch.Contains(l.DeviceId));
             }
 
-            if (deviceId.HasValue && deviceId.Value > 0)
-                baseQuery = baseQuery.Where(l => l.DeviceId == deviceId.Value);
+            if (targetDeviceIds.Any())
+            {
+                if (targetDeviceIds.Count == 1)
+                {
+                    var singleId = targetDeviceIds.First();
+                    baseQuery = baseQuery.Where(l => l.DeviceId == singleId);
+                }
+                else
+                {
+                    var idList = targetDeviceIds.ToList();
+                    baseQuery = baseQuery.Where(l => idList.Contains(l.DeviceId));
+                }
+            }
 
             if (dateFrom.HasValue)
             {
@@ -127,7 +169,7 @@ namespace HRSystem.Controllers
 
             // 3. جلب البيانات المرتبطة لهؤلاء الـ 100 موظف/جهاز فقط (Batch Loading)
             var empCodes = rawLogs.Select(x => x.EmployeeCode).Distinct().ToList();
-            var deviceIds = rawLogs.Select(x => x.DeviceId).Distinct().ToList();
+            var loggedDeviceIds = rawLogs.Select(x => x.DeviceId).Distinct().ToList();
 
             var empList = await _context.Employees.AsNoTracking()
                 .Where(e => empCodes.Contains(e.No))
@@ -150,7 +192,7 @@ namespace HRSystem.Controllers
 
             var devList = await _context.FingerDevices.AsNoTracking()
                 .Include(d => d.Branch)
-                .Where(d => deviceIds.Contains(d.DeviceId))
+                .Where(d => loggedDeviceIds.Contains(d.DeviceId))
                 .ToListAsync();
 
             var devices = new Dictionary<int, string>();
@@ -213,16 +255,18 @@ namespace HRSystem.Controllers
                 }
             }
 
-            // 5. جلب بيانات الفلترة
+            // 5. جلب بيانات الفلترة (مرتبة أبجدياً لسهولة البحث)
             var devicesForFilter = await _context.FingerDevices.AsNoTracking()
                 .Where(d => !branchId.HasValue || branchId.Value <= 0 || d.BranchId == branchId.Value)
+                .OrderBy(d => d.DeviceName)
                 .ToListAsync();
             
             ViewBag.Devices = devicesForFilter;
             ViewBag.Branches = await _context.Branches.AsNoTracking().ToListAsync();
 
             ViewBag.SelectedBranchId = branchId;
-            ViewBag.SelectedDeviceId = deviceId;
+            ViewBag.SelectedDeviceId = targetDeviceIds.Count == 1 ? targetDeviceIds.First() : deviceId;
+            ViewBag.SelectedDeviceIds = targetDeviceIds.ToList();
             ViewBag.SearchTerm = searchTerm;
             ViewBag.DateFrom = dateFrom?.ToString("yyyy-MM-dd");
             ViewBag.DateTo = dateTo?.ToString("yyyy-MM-dd");
@@ -288,7 +332,7 @@ namespace HRSystem.Controllers
                 missingDevices = missingDevices
             });
         }
-        public async Task<IActionResult> Export(int? branchId, int? deviceId, DateTime? dateFrom, DateTime? dateTo, string searchTerm, bool calculate = false)
+        public async Task<IActionResult> Export(int? branchId, int? deviceId, List<int>? deviceIds, DateTime? dateFrom, DateTime? dateTo, string searchTerm, bool calculate = false)
         {
             if (!User.Identity.IsAuthenticated) return Challenge();
 
@@ -314,11 +358,53 @@ namespace HRSystem.Controllers
                         from br in branches.DefaultIfEmpty()
                         select new { att, emp, dev, br };
 
+            // جمع وتوحيد معرفات أجهزة البصمة المحددة
+            var targetDeviceIds = new HashSet<int>();
+            if (deviceIds != null)
+            {
+                foreach (var id in deviceIds.Where(x => x > 0))
+                {
+                    targetDeviceIds.Add(id);
+                }
+            }
+            if (deviceId.HasValue && deviceId.Value > 0)
+            {
+                targetDeviceIds.Add(deviceId.Value);
+            }
+            if (Request?.Query != null && Request.Query.ContainsKey("deviceIds"))
+            {
+                foreach (var val in Request.Query["deviceIds"])
+                {
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        var parts = val.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                        foreach (var part in parts)
+                        {
+                            if (int.TryParse(part.Trim(), out int parsedId) && parsedId > 0)
+                            {
+                                targetDeviceIds.Add(parsedId);
+                            }
+                        }
+                    }
+                }
+            }
+
             if (branchId.HasValue && branchId.Value > 0)
                 query = query.Where(x => x.dev.BranchId == branchId.Value);
 
-            if (deviceId.HasValue && deviceId.Value > 0)
-                query = query.Where(x => x.att.DeviceId == deviceId.Value);
+            if (targetDeviceIds.Any())
+            {
+                if (targetDeviceIds.Count == 1)
+                {
+                    var singleId = targetDeviceIds.First();
+                    query = query.Where(x => x.att.DeviceId == singleId);
+                }
+                else
+                {
+                    var idList = targetDeviceIds.ToList();
+                    query = query.Where(x => idList.Contains(x.att.DeviceId));
+                }
+            }
 
             if (dateFrom.HasValue)
                 query = query.Where(x => x.att.CheckTime >= dateFrom.Value.Date);

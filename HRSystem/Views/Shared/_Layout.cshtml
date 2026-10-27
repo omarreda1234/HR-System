@@ -202,44 +202,6 @@
                                 <i class="fas fa-id-card-clip"></i> <span>أسماء البصمة</span>
                             </a>
                         </li>
-                        <li class="nav-item">
-                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Dahua" ? "active" : "")" asp-controller="Dahua" asp-action="Index">
-                                <i class="fas fa-video"></i> <span>فحص الـ DVR</span>
-                            </a>
-                        </li>
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Leaves" ? "active" : "")" href="#" data-bs-toggle="dropdown">
-                                <i class="fas fa-calendar-check"></i> <span>الإجازات</span>
-                            </a>
-                            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg">
-                                <li><a class="dropdown-item py-2" asp-controller="Leaves" asp-action="MyRequests"><i class="fas fa-paper-plane me-2 text-primary"></i> طلباتي</a></li>
-                                @if (User.IsInRole("SuperAdmin") || User.IsInRole("HR") || User.IsInRole("Manager"))
-                                {
-                                    <li><a class="dropdown-item py-2" asp-controller="Leaves" asp-action="ManagerInbox"><i class="fas fa-inbox me-2 text-warning"></i> صندوق المدير</a></li>
-                                }
-                                @if (User.IsInRole("SuperAdmin") || User.IsInRole("HR"))
-                                {
-                                    <li><a class="dropdown-item py-2" asp-controller="Leaves" asp-action="HRInbox"><i class="fas fa-check-double me-2 text-success"></i> موافقة HR</a></li>
-                                    <li><a class="dropdown-item py-2" asp-controller="Leaves" asp-action="AllRequests"><i class="fas fa-list-alt me-2 text-info"></i> كل الطلبات</a></li>
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li><a class="dropdown-item py-2" asp-controller="Leaves" asp-action="LeaveTypes"><i class="fas fa-tags me-2 text-secondary"></i> أنواع الإجازات</a></li>
-                                    <li><a class="dropdown-item py-2" asp-controller="Leaves" asp-action="Balances"><i class="fas fa-balance-scale me-2 text-secondary"></i> أرصدة الموظفين</a></li>
-                                }
-                            </ul>
-                        </li>
-                        @if (User.IsInRole("SuperAdmin") || User.IsInRole("HR"))
-                        {
-                            <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Payroll" ? "active" : "")" href="#" data-bs-toggle="dropdown">
-                                    <i class="fas fa-money-bill-wave"></i> <span>الرواتب</span>
-                                </a>
-                                <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg">
-                                    <li><a class="dropdown-item py-2" asp-controller="Payroll" asp-action="Index"><i class="fas fa-file-invoice-dollar me-2 text-success"></i> مسير الرواتب</a></li>
-                                    <li><a class="dropdown-item py-2" asp-controller="Payroll" asp-action="SalaryStructures"><i class="fas fa-sliders-h me-2 text-primary"></i> هيكلة الرواتب</a></li>
-                                    <li><a class="dropdown-item py-2" asp-controller="Payroll" asp-action="Loans"><i class="fas fa-hand-holding-usd me-2 text-warning"></i> السلف والقروض</a></li>
-                                </ul>
-                            </li>
-                        }
                     </ul>
                     
                     <div class="d-flex align-items-center gap-2">

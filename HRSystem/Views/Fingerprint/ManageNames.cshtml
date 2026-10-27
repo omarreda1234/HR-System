@@ -98,6 +98,9 @@
             <button type="button" class="btn btn-warning text-dark fw-bold shadow-sm px-3" data-bs-toggle="modal" data-bs-target="#editSingleModal">
                 <i class="fas fa-edit me-1"></i> تعديل اسم موظف
             </button>
+            <button type="button" class="btn btn-outline-danger fw-bold shadow-sm px-3 bg-white" onclick="promptDeleteByCode()">
+                <i class="fas fa-user-minus me-1"></i> مسح بصمة بكود
+            </button>
             <button type="button" class="btn btn-success fw-bold shadow-sm px-3" data-bs-toggle="modal" data-bs-target="#excelImportModal">
                 <i class="fas fa-file-excel me-1"></i> رفع شيت Excel
             </button>
@@ -177,9 +180,9 @@
                 <thead>
                     <tr>
                         <th class="ps-4" style="width: 15%;">كود الموظف</th>
-                        <th style="width: 50%;">الاسم المسجل داخل جهاز البصمة</th>
+                        <th style="width: 45%;">الاسم المسجل داخل جهاز البصمة</th>
                         <th style="width: 15%;" class="text-center">الصلاحية</th>
-                        <th style="width: 20%;" class="text-center pe-4">التحكم</th>
+                        <th style="width: 25%;" class="text-center pe-4">التحكم</th>
                     </tr>
                 </thead>
                 <tbody id="deviceUsersBody">
@@ -223,12 +226,17 @@
                     <input type="text" id="modalEmpNewName" class="form-control form-control-lg text-dark border" placeholder="مثال: نادر محمد أحمد عبدالله حجر" />
                 </div>
             </div>
-            <div class="modal-footer bg-light border-0 rounded-bottom-4 p-3">
-                <button type="button" class="btn btn-secondary px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
-                <button type="button" id="btnSaveSingleName" onclick="saveSingleName()" class="btn btn-primary fw-bold px-4 shadow-sm">
-                    <span id="btnSaveSpinner" class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
-                    <span id="btnSaveText"><i class="fas fa-save me-1"></i> حفظ وتسميع على البصمة</span>
+            <div class="modal-footer bg-light border-0 rounded-bottom-4 p-3 d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-outline-danger fw-bold px-3" onclick="deleteFromEditModal()">
+                    <i class="fas fa-trash-alt me-1"></i> مسح من الجهاز
                 </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-secondary px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="button" id="btnSaveSingleName" onclick="saveSingleName()" class="btn btn-primary fw-bold px-4 shadow-sm">
+                        <span id="btnSaveSpinner" class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
+                        <span id="btnSaveText"><i class="fas fa-save me-1"></i> حفظ وتسميع على البصمة</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -361,9 +369,14 @@
                         <td><span class="emp-name-text">${u.nameOnDevice}</span></td>
                         <td class="text-center">${privBadge}</td>
                         <td class="text-center pe-4">
-                            <button type="button" class="btn btn-outline-primary btn-sm px-3 rounded-pill fw-bold" onclick="openUpdateModal('${u.enrollNumber}', '${safeName}')">
-                                <i class="fas fa-edit me-1"></i> تعديل الاسم
-                            </button>
+                            <div class="d-flex justify-content-center align-items-center gap-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm px-3 rounded-pill fw-bold" onclick="openUpdateModal('${u.enrollNumber}', '${safeName}')" title="تعديل اسم الموظف على البصمة">
+                                    <i class="fas fa-edit me-1"></i> تعديل الاسم
+                                </button>
+                                <button type="button" class="btn btn-outline-danger btn-sm px-3 rounded-pill fw-bold" onclick="promptDeleteUser('${u.enrollNumber}', '${safeName}')" title="مسح بصمة / حذف من جهاز البصمة">
+                                    <i class="fas fa-trash-alt me-1"></i> مسح البصمة
+                                </button>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -541,6 +554,164 @@
                     $('#btnExcelSubmit').prop('disabled', false);
                 }
             });
+        };
+
+        // Global function: Prompt Delete User
+        window.promptDeleteUser = function(code, name) {
+            let devId = $('#deviceSelect').val() || lastLoadedDeviceId || '';
+            let branchId = $('#branchSelect').val() || lastLoadedBranchId || '';
+            let devName = lastLoadedDeviceName || $('#deviceSelect option:selected').text() || 'الجهاز النشط';
+
+            if (!devId && !branchId) {
+                Swal.fire('تنبيه', 'يرجى قراءة البصمة أو اختيار الجهاز/الفرع أولاً.', 'warning');
+                return;
+            }
+
+            let safeDisplayName = name && name.trim() ? name : ('كود: ' + code);
+
+            Swal.fire({
+                title: '<div class="text-danger fw-bold fs-4"><i class="fas fa-exclamation-triangle me-2"></i> مسح من جهاز البصمة</div>',
+                html: `
+                    <div class="text-end p-2" dir="rtl" style="font-size: 0.95rem;">
+                        <p class="mb-3 text-secondary">هل أنت متأكد من مسح بصمة / بيانات الموظف من الذاكرة الحية لجهاز البصمة؟</p>
+                        
+                        <div class="p-3 mb-3 bg-light rounded-3 border">
+                            <div class="mb-1"><strong>اسم الموظف:</strong> <span class="text-primary fw-bold">${safeDisplayName}</span></div>
+                            <div class="mb-1"><strong>كود الموظف (Enroll No):</strong> <span class="badge bg-secondary">${code}</span></div>
+                            <div><strong>جهاز البصمة:</strong> <span class="text-dark fw-bold">${devName}</span></div>
+                        </div>
+
+                        <label class="form-label fw-bold text-dark mb-2">اختر نوع المسح المطلوب:</label>
+                        
+                        <div class="form-check text-end mb-2 p-2 rounded border bg-white">
+                            <input class="form-check-input float-end ms-2 me-0" type="radio" name="swalDeleteType" id="typeFullDelete" value="12" checked>
+                            <label class="form-check-label fw-bold text-danger pe-4 d-block cursor-pointer" for="typeFullDelete">
+                                <i class="fas fa-user-slash me-1"></i> مسح الموظف وبياناته بالكامل من الجهاز (حذف كلي)
+                                <div class="small text-muted fw-normal">يمسح قوالب البصمة، كلمة المرور، والكود تماماً من جهاز البصمة.</div>
+                            </label>
+                        </div>
+
+                        <div class="form-check text-end p-2 rounded border bg-white">
+                            <input class="form-check-input float-end ms-2 me-0" type="radio" name="swalDeleteType" id="typeFingerOnly" value="11">
+                            <label class="form-check-label fw-bold text-primary pe-4 d-block cursor-pointer" for="typeFingerOnly">
+                                <i class="fas fa-fingerprint me-1"></i> مسح بصمات الأصابع فقط (لإعادة التبصيم)
+                                <div class="small text-muted fw-normal">يمسح بصمات الأصابع فقط مع الإبقاء على كود واسم الموظف بالجهاز لتسجيل بصمة جديدة.</div>
+                            </label>
+                        </div>
+
+                        <div class="alert alert-warning py-2 px-3 mt-3 mb-0 small text-dark border-0 rounded-2">
+                            <i class="fas fa-shield-alt text-warning me-1"></i> ملاحظة: المسح يتم على ماكينة البصمة فقط، وسجلات الحضور السابقة بقاعدة البيانات تظل محفوظة وآمنة.
+                        </div>
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonColor: '#dc3545',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: '<i class="fas fa-trash-alt me-1"></i> نعم، تأكيد المسح الآن',
+                cancelButtonText: 'إلغاء',
+                focusCancel: true,
+                preConfirm: () => {
+                    return $('input[name="swalDeleteType"]:checked').val() || '12';
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    window.executeDeleteUser(code, result.value, devId, branchId);
+                }
+            });
+        };
+
+        // Global function: Execute Delete
+        window.executeDeleteUser = function(code, backupType, deviceId, branchId) {
+            Swal.fire({
+                title: 'جاري مسح البصمة من الجهاز...',
+                text: 'الاتصال بالذاكرة الحية لجهاز البصمة وتنفيذ أمر المسح...',
+                allowOutsideClick: false,
+                didOpen: () => { Swal.showLoading(); }
+            });
+
+            $.ajax({
+                url: '/Fingerprint/DeleteDeviceUser',
+                type: 'POST',
+                timeout: 10000,
+                data: {
+                    employeeNo: code,
+                    deviceId: deviceId,
+                    branchId: branchId,
+                    backupType: backupType
+                },
+                success: function(res) {
+                    if (res.success) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'تم المسح بنجاح',
+                            text: res.message
+                        });
+                        // Refresh the table to reflect changes immediately
+                        window.fetchDeviceNames();
+                    } else {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'تعذر الحذف من جهاز البصمة',
+                            text: res.message
+                        });
+                    }
+                },
+                error: function(xhr, status, error) {
+                    let errText = status === 'timeout' 
+                        ? 'انتهت مهلة الاتصال بالبصمة (Timeout 10s). يرجى التأكد من توصيل جهاز البصمة بالشبكة.'
+                        : ('تعذر التواصل مع الخادم: ' + (error || status));
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'خطأ اتصال',
+                        text: errText
+                    });
+                }
+            });
+        };
+
+        // Global function: Prompt Delete by Code
+        window.promptDeleteByCode = function() {
+            let devId = $('#deviceSelect').val() || lastLoadedDeviceId || '';
+            let branchId = $('#branchSelect').val() || lastLoadedBranchId || '';
+
+            if (!devId && !branchId) {
+                Swal.fire('تنبيه', 'يرجى اختيار الفرع أو جهاز البصمة أولاً لتحديد الجهاز المطلوب المسح منه.', 'warning');
+                return;
+            }
+
+            Swal.fire({
+                title: 'مسح بصمة موظف بالكود',
+                input: 'text',
+                inputLabel: 'أدخل كود الموظف (Enroll Number) المسجل على الجهاز:',
+                inputPlaceholder: 'مثال: 3 أو 4576',
+                showCancelButton: true,
+                confirmButtonText: 'التالي <i class="fas fa-arrow-left ms-1"></i>',
+                cancelButtonText: 'إلغاء',
+                inputValidator: (value) => {
+                    if (!value || !value.trim()) {
+                        return 'يرجى إدخال كود الموظف!';
+                    }
+                }
+            }).then((result) => {
+                if (result.isConfirmed && result.value) {
+                    window.promptDeleteUser(result.value.trim(), '');
+                }
+            });
+        };
+
+        // Global function: Delete From Edit Modal
+        window.deleteFromEditModal = function() {
+            let code = $('#editSingleModal #modalEmpCode').val();
+            let name = $('#editSingleModal #modalEmpNewName').val();
+            if (!code) {
+                Swal.fire('تنبيه', 'يرجى تحديد كود الموظف أولاً.', 'warning');
+                return;
+            }
+            var modalEl = document.getElementById('editSingleModal');
+            var modal = bootstrap.Modal.getInstance(modalEl);
+            if (modal) modal.hide();
+
+            window.promptDeleteUser(code, name);
         };
 
         $(document).ready(function() {

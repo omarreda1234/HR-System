@@ -30,7 +30,7 @@ namespace HRSystem.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> Transfer(string employeeNo, int sourceDeviceId, int[] targetDeviceIds)
+        public async Task<IActionResult> Transfer(string employeeNo, int sourceDeviceId, int[] targetDeviceIds, bool deleteFromSource = false)
         {
             if (string.IsNullOrEmpty(employeeNo) || sourceDeviceId == 0 || targetDeviceIds == null || targetDeviceIds.Length == 0)
             {
@@ -80,20 +80,27 @@ namespace HRSystem.Controllers
                     return Json(new { success = false, message = "لم يتم العثور على بصمات للموظف في جهاز المصدر." });
                 }
 
-                // 3. النقل للأجهزة الهدف بالتوازي لتسريع العملية
+                // 3. جلب جميع الأجهزة الهدف دفعة واحدة مقدماً لتفادي تعارض الـ DbContext
+                var targetDevices = await _context.FingerDevices
+                    .Where(d => targetDeviceIds.Contains(d.DeviceId))
+                    .ToListAsync();
+
                 int successCount = 0;
                 List<string> errors = new List<string>();
 
-                var transferTasks = targetDeviceIds.Select(async targetId =>
+                foreach (var targetDeviceRecord in targetDevices)
                 {
-                    var targetDeviceRecord = await _context.FingerDevices.FindAsync(targetId);
-                    if (targetDeviceRecord == null) return;
+                    int port = targetDeviceRecord.Port ?? 4370;
+                    if (!IsTcpPortOpen(targetDeviceRecord.Ipaddress, port, 1200))
+                    {
+                        errors.Add($"الجهاز غير متاح على الشبكة حالياً: {targetDeviceRecord.DeviceName} ({targetDeviceRecord.Ipaddress}:{port})");
+                        continue;
+                    }
 
                     try
                     {
                         CZKEM targetDevice = new CZKEM();
-                        // نستخدم مهلة زمنية قصيرة للاتصال لتجنب الانتظار الطويل للأجهزة المغلقة
-                        if (targetDevice.Connect_Net(targetDeviceRecord.Ipaddress, targetDeviceRecord.Port ?? 4370))
+                        if (targetDevice.Connect_Net(targetDeviceRecord.Ipaddress, port))
                         {
                             if (targetDevice.SSR_SetUserInfo(1, employeeNo, name, password, privilege, enabled))
                             {
@@ -109,31 +116,49 @@ namespace HRSystem.Controllers
                                 if (allTemplatesSet)
                                 {
                                     targetDevice.RefreshData(1);
-                                    Interlocked.Increment(ref successCount);
+                                    successCount++;
                                 }
                                 else
                                 {
-                                    lock (errors) { errors.Add($"فشل نقل بعض البصمات إلى: {targetDeviceRecord.DeviceName}"); }
+                                    errors.Add($"فشل نقل بعض البصمات إلى: {targetDeviceRecord.DeviceName}");
                                 }
                             }
                             else
                             {
-                                lock (errors) { errors.Add($"فشل تعيين بيانات الموظف في: {targetDeviceRecord.DeviceName}"); }
+                                errors.Add($"فشل تعيين بيانات الموظف في: {targetDeviceRecord.DeviceName}");
                             }
                             targetDevice.Disconnect();
                         }
                         else
                         {
-                            lock (errors) { errors.Add($"فشل الاتصال بجهاز الهدف: {targetDeviceRecord.DeviceName}"); }
+                            errors.Add($"فشل الاتصال بجهاز الهدف: {targetDeviceRecord.DeviceName}");
                         }
                     }
                     catch (Exception ex)
                     {
-                        lock (errors) { errors.Add($"خطأ تقني في جهاز {targetDeviceRecord.DeviceName}: {ex.Message}"); }
+                        errors.Add($"خطأ تقني في جهاز {targetDeviceRecord.DeviceName}: {ex.Message}");
                     }
-                });
+                }
 
-                await Task.WhenAll(transferTasks);
+                // 4. لو طلب حذف من المصدر وكان النقل ناجحاً
+                if (deleteFromSource && successCount > 0)
+                {
+                    try
+                    {
+                        int srcPort = sourceDeviceRecord.Port ?? 4370;
+                        if (IsTcpPortOpen(sourceDeviceRecord.Ipaddress, srcPort, 1200))
+                        {
+                            CZKEM delDevice = new CZKEM();
+                            if (delDevice.Connect_Net(sourceDeviceRecord.Ipaddress, srcPort))
+                            {
+                                delDevice.SSR_DeleteEnrollData(1, employeeNo, 12);
+                                delDevice.RefreshData(1);
+                                delDevice.Disconnect();
+                            }
+                        }
+                    }
+                    catch { }
+                }
 
                 return Json(new { 
                     success = successCount > 0, 
@@ -559,6 +584,120 @@ namespace HRSystem.Controllers
             {
                 return Json(new { success = false, message = "خطأ أثناء قراءة أسماء الموظفين من البصمة: " + ex.Message });
             }
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> DeleteDeviceUser(string employeeNo, int? branchId, int? deviceId, int backupType = 12)
+        {
+            if (string.IsNullOrWhiteSpace(employeeNo))
+            {
+                return Json(new { success = false, message = "برجاء تقديم كود الموظف." });
+            }
+
+            employeeNo = employeeNo.Trim();
+
+            // 1. Determine target devices
+            var devicesQuery = _context.FingerDevices.Where(d => d.IsActive == true);
+            if (deviceId.HasValue && deviceId.Value > 0)
+            {
+                devicesQuery = devicesQuery.Where(d => d.DeviceId == deviceId.Value);
+            }
+            else if (branchId.HasValue && branchId.Value > 0)
+            {
+                devicesQuery = devicesQuery.Where(d => d.BranchId == branchId.Value);
+            }
+            else
+            {
+                var emp = await _context.Employees.FirstOrDefaultAsync(e => e.No == employeeNo);
+                if (emp?.BranchId != null)
+                {
+                    devicesQuery = devicesQuery.Where(d => d.BranchId == emp.BranchId);
+                }
+                else
+                {
+                    return Json(new { success = false, message = "يرجى اختيار جهاز البصمة أو الفرع لحذف الموظف منه." });
+                }
+            }
+
+            var devices = await devicesQuery.ToListAsync();
+            if (!devices.Any())
+            {
+                return Json(new { success = false, message = "لم يتم العثور على أجهزة بصمة نشطة متصلة للفرع أو الجهاز المحدد." });
+            }
+
+            int successCount = 0;
+            List<string> errors = new List<string>();
+            List<string> deviceSuccessNames = new List<string>();
+
+            foreach (var dev in devices)
+            {
+                int port = dev.Port ?? 4370;
+                if (!IsTcpPortOpen(dev.Ipaddress, port, 1200))
+                {
+                    errors.Add($"الجهاز غير متاح على الشبكة حالياً: {dev.DeviceName} ({dev.Ipaddress}:{port})");
+                    continue;
+                }
+
+                try
+                {
+                    CZKEM zk = new CZKEM();
+                    if (zk.Connect_Net(dev.Ipaddress, port))
+                    {
+                        zk.EnableDevice(1, false);
+
+                        // backupType: 12 = All enroll data (fingerprints, password, card, user info)
+                        //             11 = Fingerprint templates only
+                        //             10 = Password only
+                        //             0..9 = Specific finger index
+                        bool deleted = zk.SSR_DeleteEnrollData(1, employeeNo, backupType);
+
+                        if (!deleted && int.TryParse(employeeNo, out int intEmpNo))
+                        {
+                            deleted = zk.DeleteEnrollData(1, intEmpNo, 0, backupType);
+                        }
+
+                        if (deleted)
+                        {
+                            zk.RefreshData(1);
+                            successCount++;
+                            deviceSuccessNames.Add(dev.DeviceName);
+                        }
+                        else
+                        {
+                            int errCode = 0;
+                            zk.GetLastError(ref errCode);
+                            errors.Add($"فشل الحذف من جهاز {dev.DeviceName} (كود الخطأ: {errCode})");
+                        }
+
+                        zk.EnableDevice(1, true);
+                        zk.Disconnect();
+                    }
+                    else
+                    {
+                        int errCode = 0;
+                        zk.GetLastError(ref errCode);
+                        errors.Add($"تعذر الاتصال ببطاقة الشبكة لجهاز: {dev.DeviceName} ({dev.Ipaddress}) - كود الخطأ: {errCode}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"خطأ بالجهاز {dev.DeviceName}: {ex.Message}");
+                }
+            }
+
+            bool isSuccessful = successCount > 0;
+            string typeDesc = backupType == 11 ? "بصمات الأصابع" : "بيانات وبصمة الموظف بالكامل";
+            string msg = isSuccessful
+                ? $"تم مسح {typeDesc} (كود: {employeeNo}) بنجاح من جهاز: {string.Join("، ", deviceSuccessNames)}."
+                : $"تعذر المسح من جهاز البصمة. التفاصيل: {string.Join(" | ", errors)}";
+
+            return Json(new {
+                success = isSuccessful,
+                message = msg,
+                successCount = successCount,
+                affectedDevices = deviceSuccessNames,
+                errors = errors
+            });
         }
     }
 }

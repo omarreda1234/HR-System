@@ -109,6 +109,17 @@
         transform: translateY(-2px);
         box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
     }
+
+    .device-check-item {
+        transition: background-color 0.15s ease;
+    }
+    .device-check-item:hover {
+        background-color: #f1f5f9;
+    }
+    .device-check-item .form-check-input:checked ~ .form-check-label {
+        color: #2563eb !important;
+        font-weight: 700 !important;
+    }
 </style>
 
 <div class="animate__animated animate__fadeIn">
@@ -158,8 +169,6 @@
                 </button>
             }
             <a id="btnExport" asp-action="Export" 
-               asp-route-branchId="@ViewBag.SelectedBranchId" 
-               asp-route-deviceId="@ViewBag.SelectedDeviceId" 
                asp-route-searchTerm="@ViewBag.SearchTerm"
                asp-route-dateFrom="@ViewBag.DateFrom"
                asp-route-dateTo="@ViewBag.DateTo"
@@ -198,28 +207,99 @@
                     <label class="form-label fw-bold small text-uppercase">إلى تاريخ</label>
                     <input type="date" name="dateTo" id="dateTo" class="form-control filter-input" value="@ViewBag.DateTo" />
                 </div>
-                @if (User.IsInRole("SuperAdmin") || User.IsInRole("HR"))
-                {
-                    <div class="col-lg-2 col-md-6">
-                        <label class="form-label fw-bold small text-uppercase">تصفية حسب الفرع</label>
-                        <select name="branchId" id="branchId" class="form-select filter-input">
-                            <option value="">جميع الفروع</option>
-                            @foreach (var branch in (IEnumerable<HRSystem.Models.Branch>)ViewBag.Branches)
-                            {
-                                <!option value="@branch.BranchId" @(ViewBag.SelectedBranchId == branch.BranchId ? "selected" : "")>@branch.BranchName</!option>
-                            }
-                        </select>
+                <div class="col-lg-5 col-md-12">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-bold small text-uppercase mb-0">
+                            <i class="fas fa-hdd text-primary me-1"></i> تصفية بأجهزة البصمة
+                        </label>
+                        <div class="d-flex align-items-center gap-2">
+                            <span id="selectedDevicesBadge" class="badge bg-light text-primary border" style="font-size: 0.72rem;">جميع الأجهزة</span>
+                            <button type="button" id="btnClearSelectedDevices" class="btn btn-link btn-sm p-0 text-danger text-decoration-none d-none" title="إلغاء التحديد وعرض كل الأجهزة" style="font-size: 0.75rem;">
+                                <i class="fas fa-times-circle"></i> إلغاء الفلتر
+                            </button>
+                        </div>
                     </div>
-                }
-                <div class="col-lg-3 col-md-6">
-                    <label class="form-label fw-bold small text-uppercase">تصفية حسب الجهاز</label>
-                    <select name="deviceId" id="deviceId" class="form-select filter-input">
-                        <option value="">جميع الأجهزة</option>
-                        @foreach (var device in (IEnumerable<HRSystem.Models.FingerDevice>)ViewBag.Devices)
-                        {
-                            <!option value="@device.DeviceId" @(ViewBag.SelectedDeviceId == device.DeviceId ? "selected" : "")>@device.DeviceName</!option>
-                        }
-                    </select>
+                    
+                    <div class="dropdown w-100 position-relative" id="deviceDropdownContainer">
+                        <button class="form-select text-start d-flex align-items-center justify-content-between shadow-sm bg-white w-100" 
+                                type="button" 
+                                id="deviceDropdownBtn" 
+                                data-bs-toggle="dropdown" 
+                                data-bs-auto-close="outside" 
+                                aria-expanded="false" 
+                                style="height: 45px; border-radius: 12px; border: 1px solid #ced4da; cursor: pointer;">
+                            <span id="deviceDropdownText" class="text-truncate me-2 fw-semibold text-secondary" style="font-size: 0.9rem;">
+                                <i class="fas fa-hdd text-muted me-1"></i> جميع أجهزة البصمة (الكل)
+                            </span>
+                        </button>
+
+                        <div class="dropdown-menu shadow-lg border-0 rounded-4 p-3 w-100 text-end" 
+                             id="deviceDropdownMenu" 
+                             style="min-width: 320px; max-width: 100%; z-index: 1060;" 
+                             aria-labelledby="deviceDropdownBtn">
+                            
+                            <!-- Search box inside dropdown -->
+                            <div class="position-relative mb-2">
+                                <input type="text" 
+                                       id="deviceSearchInput" 
+                                       class="form-control form-control-sm rounded-pill pe-5 ps-3" 
+                                       placeholder="ابحث باسم جهاز البصمة..." 
+                                       autocomplete="off" 
+                                       style="font-size: 0.85rem;" />
+                                <i class="fas fa-search position-absolute text-muted" style="right: 14px; top: 9px; font-size: 0.8rem;"></i>
+                                <button type="button" id="btnClearDeviceSearch" class="btn btn-link btn-sm p-0 position-absolute text-muted d-none" style="left: 12px; top: 5px;">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+
+                            <!-- Fast Select / Deselect actions -->
+                            <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill fw-bold" id="btnSelectAllDevices" style="font-size: 0.75rem;">
+                                    <i class="fas fa-check-double me-1"></i> تحديد الكل
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" id="btnDeselectAllDevices" style="font-size: 0.75rem;">
+                                    <i class="fas fa-times me-1"></i> مسح الاختيار (الكل)
+                                </button>
+                            </div>
+
+                            <!-- Scrollable device list with checkboxes -->
+                            <div id="devicesListScroll" style="max-height: 250px; overflow-y: auto;" class="pe-1">
+                                @{
+                                    var selectedIds = (ViewBag.SelectedDeviceIds as List<int>) ?? new List<int>();
+                                    var devicesList = (IEnumerable<HRSystem.Models.FingerDevice>)(ViewBag.Devices ?? Enumerable.Empty<HRSystem.Models.FingerDevice>());
+                                }
+                                @foreach (var device in devicesList)
+                                {
+                                    bool isChecked = selectedIds.Contains(device.DeviceId);
+                                    <div class="form-check device-check-item py-1 px-2 rounded-2 transition-all d-flex align-items-center justify-content-between" 
+                                         data-device-name="@(device.DeviceName?.ToLower() ?? "")" 
+                                         data-device-id="@device.DeviceId"
+                                         style="cursor: pointer; min-height: 32px;">
+                                        <div class="d-flex align-items-center flex-grow-1 text-truncate">
+                                            <input class="form-check-input device-filter-checkbox me-2 ms-0 flex-shrink-0" 
+                                                   type="checkbox" 
+                                                   name="deviceIds" 
+                                                   value="@device.DeviceId" 
+                                                   id="chk_device_@device.DeviceId" 
+                                                   @(isChecked ? "checked" : "") 
+                                                   style="cursor: pointer;" />
+                                            <label class="form-check-label w-100 text-truncate text-dark fw-semibold ms-2 cursor-pointer user-select-none" 
+                                                   for="chk_device_@device.DeviceId" 
+                                                   style="font-size: 0.88rem;">
+                                                @device.DeviceName
+                                            </label>
+                                        </div>
+                                        <span class="badge bg-light text-muted border flex-shrink-0" style="font-size: 0.65rem;">
+                                            @device.Ipaddress
+                                        </span>
+                                    </div>
+                                }
+                                <div id="noDevicesFoundMsg" class="text-center text-muted py-3 d-none" style="font-size: 0.85rem;">
+                                    <i class="fas fa-search me-1"></i> لا توجد أجهزة مطابقة لبحثك
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </form>
         </div>
@@ -447,10 +527,113 @@
             }
         }
 
+        // إدارة وتحديث ملخص أجهزة البصمة المحددة في زر القائمة المنسدلة
+        function updateDeviceDropdownSummary() {
+            const checkedBoxes = $('.device-filter-checkbox:checked');
+            const totalCount = checkedBoxes.length;
+            const $btnText = $('#deviceDropdownText');
+            const $badge = $('#selectedDevicesBadge');
+            const $clearBtn = $('#btnClearSelectedDevices');
+
+            if (totalCount === 0) {
+                $btnText.html('<i class="fas fa-hdd text-muted me-1"></i> <span class="text-secondary">جميع أجهزة البصمة (الكل)</span>');
+                $badge.removeClass('bg-primary text-white').addClass('bg-light text-primary').text('جميع الأجهزة');
+                $clearBtn.addClass('d-none');
+            } else if (totalCount === 1) {
+                const devName = checkedBoxes.first().closest('.device-check-item').find('.form-check-label').text().trim();
+                $btnText.html(`<i class="fas fa-check-circle text-primary me-1"></i> <strong class="text-dark">${devName}</strong>`);
+                $badge.removeClass('bg-light text-primary').addClass('bg-primary text-white').text('جهاز 1 محدد');
+                $clearBtn.removeClass('d-none');
+            } else if (totalCount <= 2) {
+                const names = [];
+                checkedBoxes.each(function() {
+                    names.push($(this).closest('.device-check-item').find('.form-check-label').text().trim());
+                });
+                $btnText.html(`<i class="fas fa-check-circle text-primary me-1"></i> <strong class="text-dark">${names.join(' ، ')}</strong>`);
+                $badge.removeClass('bg-light text-primary').addClass('bg-primary text-white').text(`${totalCount} أجهزة مختارة`);
+                $clearBtn.removeClass('d-none');
+            } else {
+                const firstTwo = [];
+                checkedBoxes.slice(0, 2).each(function() {
+                    firstTwo.push($(this).closest('.device-check-item').find('.form-check-label').text().trim());
+                });
+                $btnText.html(`<i class="fas fa-check-circle text-primary me-1"></i> <strong class="text-dark">${totalCount} أجهزة مختارة:</strong> ${firstTwo.join(' ، ')}...`);
+                $badge.removeClass('bg-light text-primary').addClass('bg-primary text-white').text(`${totalCount} أجهزة مختارة`);
+                $clearBtn.removeClass('d-none');
+            }
+        }
+
         $(document).ready(function() {
             loadStats();
             loadAutoSyncStatus();
             setUiRefreshRate(uiRefreshSeconds, false);
+            updateDeviceDropdownSummary();
+
+            // تزامن رابط تصدير Excel مبدئياً
+            const initialFormData = $('#filterForm').serialize();
+            if (initialFormData) {
+                $('#btnExport').attr('href', '/Home/Export?' + initialFormData);
+            }
+
+            // البحث الحي عن الأجهزة داخل القائمة المنسدلة
+            $(document).on('input', '#deviceSearchInput', function() {
+                const query = $(this).val().toLowerCase().trim();
+                if (query.length > 0) {
+                    $('#btnClearDeviceSearch').removeClass('d-none');
+                } else {
+                    $('#btnClearDeviceSearch').addClass('d-none');
+                }
+
+                let visibleCount = 0;
+                $('.device-check-item').each(function() {
+                    const name = $(this).data('device-name') || '';
+                    if (name.includes(query)) {
+                        $(this).removeClass('d-none').addClass('d-flex');
+                        visibleCount++;
+                    } else {
+                        $(this).addClass('d-none').removeClass('d-flex');
+                    }
+                });
+
+                if (visibleCount === 0) {
+                    $('#noDevicesFoundMsg').removeClass('d-none');
+                } else {
+                    $('#noDevicesFoundMsg').addClass('d-none');
+                }
+            });
+
+            $(document).on('click', '#btnClearDeviceSearch', function() {
+                $('#deviceSearchInput').val('').trigger('input');
+            });
+
+            // تحديد الكل (الأجهزة المطابقة للبحث الحالي فقط)
+            $(document).on('click', '#btnSelectAllDevices', function(e) {
+                e.preventDefault();
+                $('.device-check-item:not(.d-none) .device-filter-checkbox').prop('checked', true);
+                updateDeviceDropdownSummary();
+                currentPage = 1;
+                updateDashboard(true);
+            });
+
+            // إلغاء تحديد الكل
+            $(document).on('click', '#btnDeselectAllDevices, #btnClearSelectedDevices', function(e) {
+                e.preventDefault();
+                $('.device-filter-checkbox').prop('checked', false);
+                updateDeviceDropdownSummary();
+                currentPage = 1;
+                updateDashboard(true);
+            });
+
+            // تغيير اختيار أجهزة البصمة مع تحديث فوري وسلس
+            let deviceFilterTimer;
+            $(document).on('change', '.device-filter-checkbox', function() {
+                updateDeviceDropdownSummary();
+                clearTimeout(deviceFilterTimer);
+                currentPage = 1;
+                deviceFilterTimer = setTimeout(function() {
+                    updateDashboard(true);
+                }, 300);
+            });
 
             $('#filterForm').on('submit', function(e) {
                 e.preventDefault();
@@ -491,7 +674,7 @@
                 }, 400); 
             });
 
-            $(document).on('change', '.filter-input, #branchId, #deviceId', function() {
+            $(document).on('change', '.filter-input:not(.device-filter-checkbox)', function() {
                 currentPage = 1;
                 updateDashboard(true);
             });
