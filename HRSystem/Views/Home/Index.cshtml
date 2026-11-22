@@ -199,11 +199,13 @@
                                placeholder="كود أو عدة أكواد (مثال: 101, 102) أو الاسم..." value="@ViewBag.SearchTerm" 
                                style="height: 45px; background: #fff;" 
                                title="ابحث بكود واحد أو بعدة أكواد مفصولة بفواصل (101, 102, 103) أو مسافات أو أسطر منسوخة من Excel"
-                               autocomplete="off" />
-                        <button type="button" id="btnTriggerDashboardSearch" class="btn btn-link btn-sm p-0 position-absolute text-muted" style="right: 16px; top: 12px; font-size: 1.05rem;" title="بحث">
+                               autocomplete="off"
+                               oninput="window.handleDashboardSearchInput(this)"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault();window.triggerServerSearch();}" />
+                        <button type="button" id="btnTriggerDashboardSearch" class="btn btn-link btn-sm p-0 position-absolute text-muted" style="right: 16px; top: 12px; font-size: 1.05rem;" title="بحث" onclick="window.triggerServerSearch()">
                             <i id="dashboardSearchIcon" class="fas fa-search"></i>
                         </button>
-                        <button type="button" id="btnClearDashboardSearch" class="btn btn-link btn-sm p-0 position-absolute text-muted @(string.IsNullOrEmpty(ViewBag.SearchTerm) ? "d-none" : "")" style="left: 15px; top: 12px; font-size: 0.9rem;" title="مسح البحث">
+                        <button type="button" id="btnClearDashboardSearch" class="btn btn-link btn-sm p-0 position-absolute text-muted @(string.IsNullOrEmpty(ViewBag.SearchTerm) ? "d-none" : "")" style="left: 15px; top: 12px; font-size: 0.9rem;" title="مسح البحث" onclick="window.clearDashboardSearch()">
                             <i class="fas fa-times-circle"></i>
                         </button>
                     </div>
@@ -593,8 +595,83 @@
 }
 
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
+        var Toast = window.Toast || { fire: function() { return Promise.resolve(); } };
+
+        // ─── 1. Instant Local Filter (Vanilla JS - 0ms delay, Zero external dependencies) ───
+        window.instantLocalFilter = function(query) {
+            query = (query || '').trim().toLowerCase();
+            var rows = document.querySelectorAll('.table-premium tbody tr');
+            if (!rows || rows.length === 0) return;
+            if (!query) {
+                for (var i = 0; i < rows.length; i++) {
+                    rows[i].style.display = '';
+                }
+                return;
+            }
+            var tokens = query.split(/[\s,]+/).filter(function(t) { return t.length > 0; });
+            for (var i = 0; i < rows.length; i++) {
+                if (rows[i].classList.contains('empty-state-row')) continue;
+                var text = (rows[i].textContent || rows[i].innerText || '').toLowerCase();
+                var matches = false;
+                for (var j = 0; j < tokens.length; j++) {
+                    if (text.indexOf(tokens[j]) !== -1) {
+                        matches = true;
+                        break;
+                    }
+                }
+                rows[i].style.display = matches ? '' : 'none';
+            }
+        };
+
+        window.dashboardSearchTimer = null;
+
+        window.handleDashboardSearchInput = function(input) {
+            var val = (input ? input.value : '') || '';
+            // Instant UI feedback (0 milliseconds)
+            window.instantLocalFilter(val);
+
+            var clearBtn = document.getElementById('btnClearDashboardSearch');
+            if (clearBtn) {
+                if (val.trim().length > 0) {
+                    clearBtn.classList.remove('d-none');
+                } else {
+                    clearBtn.classList.add('d-none');
+                }
+            }
+
+            var searchIcon = document.getElementById('dashboardSearchIcon');
+            if (searchIcon) {
+                searchIcon.className = 'fas fa-spinner fa-spin text-primary';
+            }
+
+            if (window.dashboardSearchTimer) {
+                clearTimeout(window.dashboardSearchTimer);
+            }
+            window.dashboardSearchTimer = setTimeout(function() {
+                window.triggerServerSearch();
+            }, 350);
+        };
+
+        window.triggerServerSearch = function() {
+            if (window.dashboardSearchTimer) {
+                clearTimeout(window.dashboardSearchTimer);
+            }
+            currentPage = 1;
+            updateDashboard(true);
+        };
+
+        window.clearDashboardSearch = function() {
+            var input = document.getElementById('dashboardSearch');
+            if (input) input.value = '';
+            var clearBtn = document.getElementById('btnClearDashboardSearch');
+            if (clearBtn) clearBtn.classList.add('d-none');
+            var searchIcon = document.getElementById('dashboardSearchIcon');
+            if (searchIcon) searchIcon.className = 'fas fa-search text-muted';
+            window.instantLocalFilter('');
+            window.triggerServerSearch();
+        };
+
         let isCalculatedMode = "@ViewBag.Calculate".toLowerCase() === "true";
         let currentPage = @ViewBag.CurrentPage;
         let syncedDeviceIds = [];
@@ -765,73 +842,28 @@
                 }, 300);
             });
 
-            let dashboardSearchTimer = null;
-
-            // فلترة لحظية سريعة على الصفوف المعروضة حالياً فور الكتابة (Instant UI feedback)
-            function instantLocalFilter(query) {
-                query = (query || '').trim().toLowerCase();
-                if (!query) {
-                    $('.table-premium tbody tr:not(.empty-state-row)').show();
-                    return;
-                }
-                const tokens = query.split(/[\s,]+/).filter(t => t.length > 0);
-                $('.table-premium tbody tr:not(.empty-state-row)').each(function() {
-                    const rowText = $(this).text().toLowerCase();
-                    const matches = tokens.some(t => rowText.includes(t));
-                    $(this).toggle(matches);
-                });
-            }
-
             $(document).on('input paste keyup', '#dashboardSearch', function(e) {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    clearTimeout(dashboardSearchTimer);
-                    currentPage = 1;
-                    updateDashboard(true);
+                    window.triggerServerSearch();
                     return;
                 }
-
-                const val = $(this).val();
-                if (val && val.trim().length > 0) {
-                    $('#btnClearDashboardSearch').removeClass('d-none');
-                } else {
-                    $('#btnClearDashboardSearch').addClass('d-none');
-                }
-
-                // فلترة بصرية فورية في المتصفح في 0 ثانية
-                instantLocalFilter(val);
-
-                clearTimeout(dashboardSearchTimer);
-                $('#dashboardSearchIcon').removeClass('fa-search text-muted').addClass('fa-spinner fa-spin text-primary');
-
-                dashboardSearchTimer = setTimeout(function() {
-                    currentPage = 1;
-                    updateDashboard(true);
-                }, 300);
+                window.handleDashboardSearchInput(this);
             });
 
             $(document).on('keydown', '#dashboardSearch', function(e) {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    clearTimeout(dashboardSearchTimer);
-                    currentPage = 1;
-                    updateDashboard(true);
+                    window.triggerServerSearch();
                 }
             });
 
             $(document).on('click', '#btnTriggerDashboardSearch', function() {
-                clearTimeout(dashboardSearchTimer);
-                currentPage = 1;
-                updateDashboard(true);
+                window.triggerServerSearch();
             });
 
             $(document).on('click', '#btnClearDashboardSearch', function() {
-                $('#dashboardSearch').val('');
-                $(this).addClass('d-none');
-                $('#dashboardSearchIcon').removeClass('fa-spinner fa-spin text-primary').addClass('fa-search text-muted');
-                instantLocalFilter('');
-                currentPage = 1;
-                updateDashboard(true);
+                window.clearDashboardSearch();
             });
 
             $(document).on('click', '#btnRefresh', function() {
@@ -1038,6 +1070,7 @@
                 $('#dashboardSearchIcon').removeClass('fa-spinner fa-spin text-primary').addClass('fa-search text-muted');
             });
         }
+        window.updateDashboard = updateDashboard;
 
         function loadAutoSyncStatus() {
             $.get('/Home/GetAutoSyncStatus', function(data) {
@@ -1065,54 +1098,6 @@
                     $(`.btn-quick-interval[data-minutes="${data.intervalMinutes}"]`).removeClass('btn-outline-primary').addClass('btn-primary active');
                 }
             });
-        }
-
-        // Robust Top-Right Toast Notifications with Offline Fallback
-        let Toast;
-        if (typeof Swal !== 'undefined') {
-            Toast = Swal.mixin({
-                toast: true,
-                position: 'top-end',
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true
-            });
-        } else {
-            // Elegant premium custom toast fallback for completely offline environments!
-            Toast = {
-                fire: function(options) {
-                    const iconMap = {
-                        success: '<i class="fas fa-check-circle me-1"></i>',
-                        error: '<i class="fas fa-times-circle me-1"></i>',
-                        info: '<i class="fas fa-info-circle me-1"></i>'
-                    };
-                    const icon = iconMap[options.icon] || '';
-                    const title = options.title || '';
-                    const text = options.text || '';
-                    
-                    const $toast = $('<div class="toast-fallback animate__animated animate__slideInRight">')
-                        .css({
-                            position: 'fixed',
-                            top: '20px',
-                            right: '20px',
-                            background: options.icon === 'success' ? '#1cc88a' : (options.icon === 'error' ? '#e74a3b' : '#4e73df'),
-                            color: 'white',
-                            padding: '15px 25px',
-                            borderRadius: '12px',
-                            boxShadow: '0 8px 25px rgba(0,0,0,0.15)',
-                            zIndex: 99999,
-                            direction: 'rtl',
-                            fontFamily: 'inherit',
-                            minWidth: '280px'
-                        })
-                        .html(`<div class="fw-bold fs-6 mb-1">${icon} ${title}</div><div style="font-size: 0.85rem; opacity: 0.9;">${text}</div>`);
-                    
-                    $('body').append($toast);
-                    setTimeout(() => {
-                        $toast.fadeOut(400, function() { $(this).remove(); });
-                    }, 3500);
-                }
-            };
         }
 
         function loadStats() {

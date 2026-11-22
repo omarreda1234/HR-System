@@ -10,15 +10,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
     
-    <!-- Bootstrap 5 RTL CDN + FontAwesome + SweetAlert2 + Animate.css -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" />
+    <!-- Local Bootstrap 5 RTL + SweetAlert2 + Select2 (Offline & Fast) -->
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.rtl.min.css" />
+    <link rel="stylesheet" href="~/lib/sweetalert2/sweetalert2.min.css" />
+    <link rel="stylesheet" href="~/lib/select2/select2.min.css" />
+    <link rel="stylesheet" href="~/lib/select2/select2-bootstrap-5-theme.rtl.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
-    
-    <!-- Select2 RTL & Bootstrap 5 theme -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.rtl.min.css" />
     
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     
@@ -521,121 +519,137 @@
         </div>
     </footer>
 
-    <!-- Scripts -->
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/i18n/ar.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- Local Core Scripts (100% Offline Capable & Safe) -->
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/lib/sweetalert2/sweetalert2.all.min.js"></script>
+    <script src="~/lib/select2/select2.min.js"></script>
+    <script src="~/lib/select2/ar.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
 
     <script>
         /* -------------------------------------------------------------
-           1. PROFESSIONAL TOAST ALERTS (SweetAlert2 Toast Mixin & Wrapper)
+           1. PROFESSIONAL TOAST ALERTS (SweetAlert2 Toast Mixin & Safe Wrapper)
         ------------------------------------------------------------- */
-        const Toast = Swal.mixin({
-            toast: true,
-            position: 'top-end',
-            showConfirmButton: false,
-            timer: 4500,
-            timerProgressBar: true,
-            showCloseButton: true,
-            background: '#ffffff',
-            color: '#1e293b',
-            customClass: {
-                popup: 'hr-toast-popup shadow-lg animate__animated animate__fadeInDown',
-                title: 'hr-toast-title',
-                htmlContainer: 'hr-toast-body',
-                timerProgressBar: 'hr-toast-progress'
-            },
-            didOpen: (toast) => {
-                toast.addEventListener('mouseenter', Swal.stopTimer);
-                toast.addEventListener('mouseleave', Swal.resumeTimer);
-            }
-        });
-        window.Toast = Toast;
-        window.showToast = function(icon, message, title) {
-            return Toast.fire({
-                icon: icon || 'info',
-                title: title || (icon === 'success' ? 'تمت العملية بنجاح' : (icon === 'error' ? 'خطأ' : 'تنبيه')),
-                html: typeof message === 'string' ? message.replace(/\n/g, '<br>') : message
-            });
-        };
-
-        // Intercept standard Swal.fire to automatically display sleek Toast alerts
-        const nativeSwalFire = Swal.fire.bind(Swal);
-        Swal.fire = function(...args) {
-            if (args.length === 0) return nativeSwalFire(...args);
-
-            if (typeof args[0] === 'string' && typeof args[1] === 'string') {
-                const title = args[0];
-                const text = args[1];
-                const icon = args[2] || 'info';
-                return Toast.fire({
-                    icon: icon,
-                    title: title,
-                    html: text.replace(/\n/g, '<br>')
-                });
-            }
-
-            if (typeof args[0] === 'string' && args.length === 1) {
-                return Toast.fire({
-                    icon: 'info',
-                    title: args[0]
-                });
-            }
-
-            if (typeof args[0] === 'object' && args[0] !== null) {
-                const opts = args[0];
-                // Keep interactive dialogs (confirmations, inputs, custom modals) as standard modal dialogs
-                if (opts.toast || opts.showCancelButton || opts.input || opts.showDenyButton || opts.isModal || (opts.didOpen && !opts.icon)) {
-                    return nativeSwalFire(...args);
+        (function() {
+            var swalAvailable = typeof Swal !== 'undefined' && typeof Swal.mixin === 'function';
+            window.Toast = swalAvailable ? Swal.mixin({
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 4500,
+                timerProgressBar: true,
+                showCloseButton: true,
+                background: '#ffffff',
+                color: '#1e293b',
+                customClass: {
+                    popup: 'hr-toast-popup shadow-lg animate__animated animate__fadeInDown',
+                    title: 'hr-toast-title',
+                    htmlContainer: 'hr-toast-body',
+                    timerProgressBar: 'hr-toast-progress'
+                },
+                didOpen: (toast) => {
+                    if (toast && typeof Swal.stopTimer === 'function') {
+                        toast.addEventListener('mouseenter', Swal.stopTimer);
+                        toast.addEventListener('mouseleave', Swal.resumeTimer);
+                    }
                 }
+            }) : {
+                fire: function(opts) {
+                    console.log('Toast:', opts);
+                    return Promise.resolve();
+                }
+            };
 
-                const icon = opts.icon || 'info';
-                const title = opts.title || (icon === 'success' ? 'تمت العملية بنجاح' : (icon === 'error' ? 'خطأ' : 'تنبيه'));
-                const text = opts.html || opts.text || '';
-
-                return Toast.fire({
-                    icon: icon,
-                    title: title,
-                    html: typeof text === 'string' ? text.replace(/\n/g, '<br>') : text,
-                    timer: opts.timer || (icon === 'error' ? 5500 : 4500)
+            window.showToast = function(icon, message, title) {
+                return window.Toast.fire({
+                    icon: icon || 'info',
+                    title: title || (icon === 'success' ? 'تمت العملية بنجاح' : (icon === 'error' ? 'خطأ' : 'تنبيه')),
+                    html: typeof message === 'string' ? message.replace(/\n/g, '<br>') : message
                 });
-            }
+            };
 
-            return nativeSwalFire(...args);
-        };
+            if (swalAvailable) {
+                const nativeSwalFire = Swal.fire.bind(Swal);
+                Swal.fire = function(...args) {
+                    if (args.length === 0) return nativeSwalFire(...args);
+
+                    if (typeof args[0] === 'string' && typeof args[1] === 'string') {
+                        const title = args[0];
+                        const text = args[1];
+                        const icon = args[2] || 'info';
+                        return window.Toast.fire({
+                            icon: icon,
+                            title: title,
+                            html: text.replace(/\n/g, '<br>')
+                        });
+                    }
+
+                    if (typeof args[0] === 'string' && args.length === 1) {
+                        return window.Toast.fire({
+                            icon: 'info',
+                            title: args[0]
+                        });
+                    }
+
+                    if (typeof args[0] === 'object' && args[0] !== null) {
+                        const opts = args[0];
+                        // Keep interactive dialogs (confirmations, inputs, custom modals) as standard modal dialogs
+                        if (opts.toast || opts.showCancelButton || opts.input || opts.showDenyButton || opts.isModal || (opts.didOpen && !opts.icon)) {
+                            return nativeSwalFire(...args);
+                        }
+
+                        const icon = opts.icon || 'info';
+                        const title = opts.title || (icon === 'success' ? 'تمت العملية بنجاح' : (icon === 'error' ? 'خطأ' : 'تنبيه'));
+                        const text = opts.html || opts.text || '';
+
+                        return window.Toast.fire({
+                            icon: icon,
+                            title: title,
+                            html: typeof text === 'string' ? text.replace(/\n/g, '<br>') : text,
+                            timer: opts.timer || (icon === 'error' ? 5500 : 4500)
+                        });
+                    }
+
+                    return nativeSwalFire(...args);
+                };
+            }
+        })();
+        var Toast = window.Toast;
 
         /* -------------------------------------------------------------
            2. SEARCHABLE & MULTI-SELECT DROPDOWNS (Select2)
         ------------------------------------------------------------- */
         window.initSearchableSelects = function(scope) {
-            if (typeof $ === 'undefined' || !$.fn || typeof $.fn.select2 !== 'function') return;
-            const $container = scope ? $(scope) : $(document);
-            $container.find('select.searchable-select, select[data-search="true"], select.form-select:not(.no-select2):not(#pageSizeSelect)').each(function() {
-                const $el = $(this);
-                if ($el.hasClass('select2-hidden-accessible')) return;
+            try {
+                if (typeof $ === 'undefined' || !$.fn || typeof $.fn.select2 !== 'function') return;
+                const $container = scope ? $(scope) : $(document);
+                $container.find('select.searchable-select, select[data-search="true"], select.form-select:not(.no-select2):not(#pageSizeSelect)').each(function() {
+                    const $el = $(this);
+                    if ($el.hasClass('select2-hidden-accessible')) return;
 
-                const isMulti = $el.prop('multiple');
-                const placeholder = $el.attr('data-placeholder') || $el.find('option[value=""]').first().text() || ($el.attr('placeholder') || 'ابحث واختر...');
+                    const isMulti = $el.prop('multiple');
+                    const placeholder = $el.attr('data-placeholder') || $el.find('option[value=""]').first().text() || ($el.attr('placeholder') || 'ابحث واختر...');
 
-                const opts = {
-                    theme: 'bootstrap-5',
-                    dir: 'rtl',
-                    language: 'ar',
-                    placeholder: placeholder,
-                    allowClear: !isMulti,
-                    width: '100%'
-                };
+                    const opts = {
+                        theme: 'bootstrap-5',
+                        dir: 'rtl',
+                        language: 'ar',
+                        placeholder: placeholder,
+                        allowClear: !isMulti,
+                        width: '100%'
+                    };
 
-                const modal = $el.closest('.modal');
-                if (modal.length) {
-                    opts.dropdownParent = modal;
-                }
+                    const modal = $el.closest('.modal');
+                    if (modal.length) {
+                        opts.dropdownParent = modal;
+                    }
 
-                $el.select2(opts);
-            });
+                    $el.select2(opts);
+                });
+            } catch (err) {
+                console.warn('Select2 init warning:', err);
+            }
         };
 
         /* -------------------------------------------------------------
