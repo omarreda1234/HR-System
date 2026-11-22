@@ -200,7 +200,9 @@
                                style="height: 45px; background: #fff;" 
                                title="ابحث بكود واحد أو بعدة أكواد مفصولة بفواصل (101, 102, 103) أو مسافات أو أسطر منسوخة من Excel"
                                autocomplete="off" />
-                        <i id="dashboardSearchIcon" class="fas fa-search position-absolute text-muted" style="right: 20px; top: 14px;"></i>
+                        <button type="button" id="btnTriggerDashboardSearch" class="btn btn-link btn-sm p-0 position-absolute text-muted" style="right: 16px; top: 12px; font-size: 1.05rem;" title="بحث">
+                            <i id="dashboardSearchIcon" class="fas fa-search"></i>
+                        </button>
                         <button type="button" id="btnClearDashboardSearch" class="btn btn-link btn-sm p-0 position-absolute text-muted @(string.IsNullOrEmpty(ViewBag.SearchTerm) ? "d-none" : "")" style="left: 15px; top: 12px; font-size: 0.9rem;" title="مسح البحث">
                             <i class="fas fa-times-circle"></i>
                         </button>
@@ -462,7 +464,7 @@
                         }
                         @if (!Model.Any())
                         {
-                            <tr>
+                            <tr class="empty-state-row">
                                 <td colspan="@(ViewBag.Calculate == true ? 8 : 5)" class="text-center py-5">
                                     <div class="py-4">
                                         <i class="fas fa-search-minus fa-3x text-muted mb-3 opacity-50"></i>
@@ -765,7 +767,30 @@
 
             let dashboardSearchTimer = null;
 
-            $(document).on('input', '#dashboardSearch', function(e) {
+            // فلترة لحظية سريعة على الصفوف المعروضة حالياً فور الكتابة (Instant UI feedback)
+            function instantLocalFilter(query) {
+                query = (query || '').trim().toLowerCase();
+                if (!query) {
+                    $('.table-premium tbody tr:not(.empty-state-row)').show();
+                    return;
+                }
+                const tokens = query.split(/[\s,]+/).filter(t => t.length > 0);
+                $('.table-premium tbody tr:not(.empty-state-row)').each(function() {
+                    const rowText = $(this).text().toLowerCase();
+                    const matches = tokens.some(t => rowText.includes(t));
+                    $(this).toggle(matches);
+                });
+            }
+
+            $(document).on('input paste keyup', '#dashboardSearch', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(dashboardSearchTimer);
+                    currentPage = 1;
+                    updateDashboard(true);
+                    return;
+                }
+
                 const val = $(this).val();
                 if (val && val.trim().length > 0) {
                     $('#btnClearDashboardSearch').removeClass('d-none');
@@ -773,13 +798,16 @@
                     $('#btnClearDashboardSearch').addClass('d-none');
                 }
 
+                // فلترة بصرية فورية في المتصفح في 0 ثانية
+                instantLocalFilter(val);
+
                 clearTimeout(dashboardSearchTimer);
                 $('#dashboardSearchIcon').removeClass('fa-search text-muted').addClass('fa-spinner fa-spin text-primary');
 
                 dashboardSearchTimer = setTimeout(function() {
                     currentPage = 1;
                     updateDashboard(true);
-                }, 350);
+                }, 300);
             });
 
             $(document).on('keydown', '#dashboardSearch', function(e) {
@@ -791,11 +819,32 @@
                 }
             });
 
+            $(document).on('click', '#btnTriggerDashboardSearch', function() {
+                clearTimeout(dashboardSearchTimer);
+                currentPage = 1;
+                updateDashboard(true);
+            });
+
             $(document).on('click', '#btnClearDashboardSearch', function() {
                 $('#dashboardSearch').val('');
                 $(this).addClass('d-none');
                 $('#dashboardSearchIcon').removeClass('fa-spinner fa-spin text-primary').addClass('fa-search text-muted');
+                instantLocalFilter('');
                 currentPage = 1;
+                updateDashboard(true);
+            });
+
+            $(document).on('click', '#btnRefresh', function() {
+                updateDashboard(true);
+            });
+
+            $(document).on('click', '#btnCalculate', function() {
+                isCalculatedMode = !isCalculatedMode;
+                updateDashboard(true);
+            });
+
+            $(document).on('click', '.update-page', function() {
+                currentPage = $(this).data('page');
                 updateDashboard(true);
             });
 
@@ -953,6 +1002,10 @@
             }
 
             $.get(targetUrl, function(html) {
+                if (html && (html.includes('id="loginForm"') || html.includes('name="RememberMe"'))) {
+                    window.location.href = '/Account/Login?ReturnUrl=' + encodeURIComponent(window.location.pathname + window.location.search);
+                    return;
+                }
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(html, 'text/html');
                 

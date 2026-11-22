@@ -611,6 +611,7 @@
            2. SEARCHABLE & MULTI-SELECT DROPDOWNS (Select2)
         ------------------------------------------------------------- */
         window.initSearchableSelects = function(scope) {
+            if (typeof $ === 'undefined' || !$.fn || typeof $.fn.select2 !== 'function') return;
             const $container = scope ? $(scope) : $(document);
             $container.find('select.searchable-select, select[data-search="true"], select.form-select:not(.no-select2):not(#pageSizeSelect)').each(function() {
                 const $el = $(this);
@@ -653,6 +654,12 @@
                             $(this).data('tab-icon')
                         );
                     }
+                });
+                $(document).ready(function() {
+                    window.initSearchableSelects();
+                    $(document).on('shown.bs.modal', function(e) {
+                        window.initSearchableSelects(e.target);
+                    });
                 });
                 return;
             }
