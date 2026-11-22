@@ -211,13 +211,22 @@ namespace HRSystem.Controllers
             if (!string.IsNullOrEmpty(searchTerm))
             {
                 var matchingEmpCodes = await ResolveEmployeeCodesAsync(searchTerm);
+                var trimmedSearch = searchTerm.Trim();
+
                 if (matchingEmpCodes.Any())
                 {
-                    baseQuery = baseQuery.Where(l => matchingEmpCodes.Contains(l.EmployeeCode));
+                    if (matchingEmpCodes.Count <= 100)
+                    {
+                        baseQuery = baseQuery.Where(l => matchingEmpCodes.Contains(l.EmployeeCode) || l.EmployeeCode.Contains(trimmedSearch));
+                    }
+                    else
+                    {
+                        baseQuery = baseQuery.Where(l => matchingEmpCodes.Contains(l.EmployeeCode));
+                    }
                 }
                 else
                 {
-                    baseQuery = baseQuery.Where(l => false);
+                    baseQuery = baseQuery.Where(l => l.EmployeeCode.Contains(trimmedSearch));
                 }
             }
 
@@ -1070,6 +1079,8 @@ namespace HRSystem.Controllers
                         .AsNoTracking()
                         .Where(e => e.No == term || 
                                     (unpadded != "" && e.No == unpadded) || 
+                                    e.No.Contains(term) ||
+                                    (unpadded != "" && e.No.Contains(unpadded)) ||
                                     e.SearchName.Contains(term))
                         .Select(e => e.No)
                         .ToListAsync();

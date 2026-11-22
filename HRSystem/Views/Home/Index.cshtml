@@ -195,11 +195,15 @@
                         <span class="badge bg-light text-primary border" style="font-size: 0.65rem;" title="يدعم عدة أكواد مفصولة بفواصل مثل 101, 102 أو نسخ من Excel">أكواد متعددة بفاصلة ,</span>
                     </label>
                     <div class="position-relative">
-                        <input type="text" id="dashboardSearch" name="searchTerm" class="form-control ps-5 rounded-pill shadow-sm border-0 filter-input" 
+                        <input type="text" id="dashboardSearch" name="searchTerm" class="form-control ps-5 pe-5 rounded-pill shadow-sm border-0 filter-input" 
                                placeholder="كود أو عدة أكواد (مثال: 101, 102) أو الاسم..." value="@ViewBag.SearchTerm" 
                                style="height: 45px; background: #fff;" 
-                               title="ابحث بكود واحد أو بعدة أكواد مفصولة بفواصل (101, 102, 103) أو مسافات أو أسطر منسوخة من Excel" />
-                        <i class="fas fa-search position-absolute text-muted" style="right: 20px; top: 14px;"></i>
+                               title="ابحث بكود واحد أو بعدة أكواد مفصولة بفواصل (101, 102, 103) أو مسافات أو أسطر منسوخة من Excel"
+                               autocomplete="off" />
+                        <i id="dashboardSearchIcon" class="fas fa-search position-absolute text-muted" style="right: 20px; top: 14px;"></i>
+                        <button type="button" id="btnClearDashboardSearch" class="btn btn-link btn-sm p-0 position-absolute text-muted @(string.IsNullOrEmpty(ViewBag.SearchTerm) ? "d-none" : "")" style="left: 15px; top: 12px; font-size: 0.9rem;" title="مسح البحث">
+                            <i class="fas fa-times-circle"></i>
+                        </button>
                     </div>
                 </div>
 
@@ -454,6 +458,35 @@
                                     <td class="fw-bold text-success">@(item.OvertimeMinutes > 0 ? Math.Round(item.OvertimeMinutes.Value, 0).ToString() : "-")</td>
                                 }
                                 <td class="text-end pe-4 small text-muted">@item.BranchName</td>
+                            </tr>
+                        }
+                        @if (!Model.Any())
+                        {
+                            <tr>
+                                <td colspan="@(ViewBag.Calculate == true ? 8 : 5)" class="text-center py-5">
+                                    <div class="py-4">
+                                        <i class="fas fa-search-minus fa-3x text-muted mb-3 opacity-50"></i>
+                                        <h5 class="fw-bold text-secondary mb-1">لا توجد حركات حضور مطابقة لبحثك</h5>
+                                        <p class="text-muted small mb-3">
+                                            @if (!string.IsNullOrEmpty(ViewBag.SearchTerm))
+                                            {
+                                                <span>لم يتم العثور على حركات بصمة للموظف <strong>"@ViewBag.SearchTerm"</strong> في الفترة من @(ViewBag.DateFrom ?? "اليوم") إلى @(ViewBag.DateTo ?? "اليوم").</span>
+                                            }
+                                            else
+                                            {
+                                                <span>لا توجد بصمات مسجلة في التاريخ أو الفلتر المحدد.</span>
+                                            }
+                                        </p>
+                                        <div class="d-flex justify-content-center gap-2">
+                                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="$('#dashboardSearch').val('').trigger('input');">
+                                                <i class="fas fa-times me-1"></i> مسح فلتر البحث
+                                            </button>
+                                            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="$('#dateFrom').val('2026-01-01'); $('#dateTo').val('2026-11-22').trigger('change');">
+                                                <i class="fas fa-calendar-alt me-1"></i> توسيع التاريخ (عرض كل التواريخ)
+                                            </button>
+                                        </div>
+                                    </div>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -730,43 +763,47 @@
                 }, 300);
             });
 
-            $('#filterForm').on('submit', function(e) {
-                e.preventDefault();
-                clearTimeout(searchTimer);
-                currentPage = 1;
-                updateDashboard(true);
+            let dashboardSearchTimer = null;
+
+            $(document).on('input', '#dashboardSearch', function(e) {
+                const val = $(this).val();
+                if (val && val.trim().length > 0) {
+                    $('#btnClearDashboardSearch').removeClass('d-none');
+                } else {
+                    $('#btnClearDashboardSearch').addClass('d-none');
+                }
+
+                clearTimeout(dashboardSearchTimer);
+                $('#dashboardSearchIcon').removeClass('fa-search text-muted').addClass('fa-spinner fa-spin text-primary');
+
+                dashboardSearchTimer = setTimeout(function() {
+                    currentPage = 1;
+                    updateDashboard(true);
+                }, 350);
             });
 
             $(document).on('keydown', '#dashboardSearch', function(e) {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    clearTimeout(searchTimer);
+                    clearTimeout(dashboardSearchTimer);
                     currentPage = 1;
                     updateDashboard(true);
                 }
             });
 
-            $(document).on('click', '#btnRefresh', function() {
+            $(document).on('click', '#btnClearDashboardSearch', function() {
+                $('#dashboardSearch').val('');
+                $(this).addClass('d-none');
+                $('#dashboardSearchIcon').removeClass('fa-spinner fa-spin text-primary').addClass('fa-search text-muted');
+                currentPage = 1;
                 updateDashboard(true);
             });
 
-            $(document).on('click', '#btnCalculate', function() {
-                isCalculatedMode = !isCalculatedMode;
+            $('#filterForm').on('submit', function(e) {
+                e.preventDefault();
+                clearTimeout(dashboardSearchTimer);
+                currentPage = 1;
                 updateDashboard(true);
-            });
-
-            $(document).on('click', '.update-page', function() {
-                currentPage = $(this).data('page');
-                updateDashboard(true);
-            });
-
-            let searchTimer;
-            $(document).on('input', '#dashboardSearch', function() {
-                clearTimeout(searchTimer);
-                currentPage = 1; // Reset to page 1 on search
-                searchTimer = setTimeout(function() {
-                    updateDashboard(true);
-                }, 400); 
             });
 
             $(document).on('change', '.filter-input:not(.device-filter-checkbox)', function() {
@@ -920,8 +957,10 @@
                 const doc = parser.parseFromString(html, 'text/html');
                 
                 // Update the WHOLE content area including pagination
-                const newContent = doc.querySelector('#dashboardContent').innerHTML;
-                $('#dashboardContent').html(newContent);
+                const newDashboardContent = doc.querySelector('#dashboardContent');
+                if (newDashboardContent) {
+                    $('#dashboardContent').html(newDashboardContent.innerHTML);
+                }
                 
                 // Update calculate button if needed
                 const newCalcBtn = doc.querySelector('#btnCalculate');
@@ -935,15 +974,15 @@
                 
                 loadStats();
                 loadAutoSyncStatus();
-                $('#btnRefresh i').removeClass('fa-spin text-primary');
             }).fail(function(xhr) {
-                $('#tableLoader').removeClass('d-flex').addClass('d-none');
-                $('.table-premium table').css('opacity', '1');
-                $('#btnRefresh i').removeClass('fa-spin text-primary');
-
                 if (xhr && (xhr.status === 401 || xhr.status === 403)) {
                     window.location.href = '/Account/Login?ReturnUrl=' + encodeURIComponent(window.location.pathname + window.location.search);
                 }
+            }).always(function() {
+                $('#tableLoader').removeClass('d-flex').addClass('d-none');
+                $('.table-premium table').css('opacity', '1');
+                $('#btnRefresh i').removeClass('fa-spin text-primary');
+                $('#dashboardSearchIcon').removeClass('fa-spinner fa-spin text-primary').addClass('fa-search text-muted');
             });
         }
 
