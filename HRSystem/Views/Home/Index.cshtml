@@ -172,6 +172,9 @@
                asp-route-searchTerm="@ViewBag.SearchTerm"
                asp-route-dateFrom="@ViewBag.DateFrom"
                asp-route-dateTo="@ViewBag.DateTo"
+               asp-route-timeFrom="@ViewBag.TimeFrom"
+               asp-route-timeTo="@ViewBag.TimeTo"
+               asp-route-timeMode="@ViewBag.TimeMode"
                asp-route-calculate="@ViewBag.Calculate"
                class="btn btn-outline-success border-2 rounded-pill px-4 fw-bold">
                 <i class="fas fa-file-excel me-1"></i> تصدير Excel
@@ -186,28 +189,51 @@
     <div class="card filter-card">
         <div class="card-body p-4">
             <form id="filterForm" method="get" class="row g-3 align-items-end">
-                <div class="col-lg-3 col-md-6">
-                    <label class="form-label fw-bold small text-uppercase d-flex justify-content-between align-items-center">
+                <div class="col-xl-3 col-lg-3 col-md-6">
+                    <label class="form-label fw-bold small text-uppercase d-flex justify-content-between align-items-center mb-1">
                         <span>بحث بالموظف</span>
                         <span class="badge bg-light text-primary border" style="font-size: 0.65rem;" title="يدعم عدة أكواد مفصولة بفواصل مثل 101, 102 أو نسخ من Excel">أكواد متعددة بفاصلة ,</span>
                     </label>
                     <div class="position-relative">
                         <input type="text" id="dashboardSearch" name="searchTerm" class="form-control ps-5 rounded-pill shadow-sm border-0 filter-input" 
                                placeholder="كود أو عدة أكواد (مثال: 101, 102) أو الاسم..." value="@ViewBag.SearchTerm" 
-                               style="min-width: 250px; height: 45px; background: #fff;" 
+                               style="height: 45px; background: #fff;" 
                                title="ابحث بكود واحد أو بعدة أكواد مفصولة بفواصل (101, 102, 103) أو مسافات أو أسطر منسوخة من Excel" />
                         <i class="fas fa-search position-absolute text-muted" style="right: 20px; top: 14px;"></i>
                     </div>
                 </div>
-                <div class="col-lg-2 col-md-3">
-                    <label class="form-label fw-bold small text-uppercase">من تاريخ</label>
-                    <input type="date" name="dateFrom" id="dateFrom" class="form-control filter-input" value="@ViewBag.DateFrom" />
+
+                <div class="col-xl-3 col-lg-3 col-md-6">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-bold small text-uppercase mb-0">
+                            <i class="fas fa-calendar-alt text-primary me-1"></i> من تاريخ / وقت
+                        </label>
+                        <span class="text-muted" style="font-size: 0.68rem;">الوقت اختياري</span>
+                    </div>
+                    <div class="input-group shadow-sm bg-white" style="height: 45px; border-radius: 12px; border: 1px solid #ced4da; overflow: hidden;">
+                        <input type="date" name="dateFrom" id="dateFrom" class="form-control filter-input border-0 bg-transparent px-2" value="@ViewBag.DateFrom" title="من تاريخ" style="height: 43px;" />
+                        <span class="input-group-text bg-light border-0 text-muted px-2" style="font-size: 0.8rem;" title="من وقت"><i class="fas fa-clock"></i></span>
+                        <input type="time" name="timeFrom" id="timeFrom" class="form-control filter-input border-0 bg-light px-2" value="@ViewBag.TimeFrom" title="من وقت (اختياري)" placeholder="--:--" style="max-width: 105px; height: 43px; font-size: 0.88rem;" />
+                    </div>
                 </div>
-                <div class="col-lg-2 col-md-3">
-                    <label class="form-label fw-bold small text-uppercase">إلى تاريخ</label>
-                    <input type="date" name="dateTo" id="dateTo" class="form-control filter-input" value="@ViewBag.DateTo" />
+
+                <div class="col-xl-3 col-lg-3 col-md-6">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-bold small text-uppercase mb-0">
+                            <i class="fas fa-calendar-check text-primary me-1"></i> إلى تاريخ / وقت
+                        </label>
+                        <button type="button" id="btnClearTimes" class="btn btn-link btn-sm p-0 text-danger text-decoration-none d-none" title="مسح الوقت للعودة لليوم بالكامل" style="font-size: 0.72rem;">
+                            <i class="fas fa-times-circle"></i> مسح الوقت
+                        </button>
+                    </div>
+                    <div class="input-group shadow-sm bg-white" style="height: 45px; border-radius: 12px; border: 1px solid #ced4da; overflow: hidden;">
+                        <input type="date" name="dateTo" id="dateTo" class="form-control filter-input border-0 bg-transparent px-2" value="@ViewBag.DateTo" title="إلى تاريخ" style="height: 43px;" />
+                        <span class="input-group-text bg-light border-0 text-muted px-2" style="font-size: 0.8rem;" title="إلى وقت"><i class="fas fa-clock"></i></span>
+                        <input type="time" name="timeTo" id="timeTo" class="form-control filter-input border-0 bg-light px-2" value="@ViewBag.TimeTo" title="إلى وقت (اختياري)" placeholder="--:--" style="max-width: 105px; height: 43px; font-size: 0.88rem;" />
+                    </div>
                 </div>
-                <div class="col-lg-5 col-md-12">
+
+                <div class="col-xl-3 col-lg-3 col-md-6">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label class="form-label fw-bold small text-uppercase mb-0">
                             <i class="fas fa-hdd text-primary me-1"></i> تصفية بأجهزة البصمة
@@ -299,6 +325,52 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Time Filter Mode & Quick Shift Presets Bar -->
+                <div class="col-12 mt-2 pt-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 text-muted" style="font-size: 0.85rem;">
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="fw-bold text-dark d-flex align-items-center">
+                                <i class="fas fa-sliders-h text-primary me-1"></i> نظام فلترة الوقت:
+                            </span>
+                            <div class="btn-group btn-group-sm shadow-sm" role="group">
+                                <input type="radio" class="btn-check filter-input" name="timeMode" id="timeModeDaily" value="daily" @(ViewBag.TimeMode != "range" ? "checked" : "")>
+                                <label class="btn btn-outline-primary py-1 px-3" for="timeModeDaily" title="فلترة نفس التوقيت في كل يوم من الأيام المختارة (مثلاً: من 8 ص إلى 10 ص كل يوم)">
+                                    <i class="fas fa-calendar-day me-1"></i> توقيت يومي مكرر (خلال كل يوم)
+                                </label>
+
+                                <input type="radio" class="btn-check filter-input" name="timeMode" id="timeModeRange" value="range" @(ViewBag.TimeMode == "range" ? "checked" : "")>
+                                <label class="btn btn-outline-primary py-1 px-3" for="timeModeRange" title="فترة زمنية واحدة متصلة تبدأ من تاريخ ووقت البداية حتى تاريخ ووقت النهاية">
+                                    <i class="fas fa-arrows-alt-h me-1"></i> نطاق زمني مستمر (من تاريخ/وقت إلى تاريخ/وقت)
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Quick Shift Presets -->
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <span class="text-muted small me-1">ورديات سريعة:</span>
+                            <button type="button" class="btn btn-sm btn-light border py-0 px-2 rounded-pill btn-time-preset" data-from="08:00" data-to="16:00" title="من 8 صباحاً إلى 4 عصراً" style="font-size: 0.75rem;">
+                                <i class="fas fa-sun text-warning me-1"></i> 8 ص - 4 م
+                            </button>
+                            <button type="button" class="btn btn-sm btn-light border py-0 px-2 rounded-pill btn-time-preset" data-from="16:00" data-to="23:59" title="من 4 عصراً حتى منتصف الليل" style="font-size: 0.75rem;">
+                                <i class="fas fa-cloud-sun text-primary me-1"></i> 4 م - 12 ص
+                            </button>
+                            <button type="button" class="btn btn-sm btn-light border py-0 px-2 rounded-pill btn-time-preset" data-from="22:00" data-to="06:00" title="وردية ليلية من 10 مساءً حتى 6 صباحاً" style="font-size: 0.75rem;">
+                                <i class="fas fa-moon text-info me-1"></i> 10 م - 6 ص
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <span id="timeFilterHint" class="badge bg-light text-secondary border fw-normal py-1 px-3" style="font-size: 0.78rem;">
+                            <i class="fas fa-info-circle me-1 text-primary"></i>
+                            <span id="timeFilterHintText">تصفية اليوم بالكامل (24 ساعة)</span>
+                        </span>
+                        <button type="button" id="btnClearTimeFilter" class="btn btn-sm btn-link text-danger p-0 text-decoration-none d-none" style="font-size: 0.75rem;">
+                            <i class="fas fa-times-circle"></i> مسح الوقت
+                        </button>
                     </div>
                 </div>
             </form>
@@ -568,12 +640,35 @@
             loadAutoSyncStatus();
             setUiRefreshRate(uiRefreshSeconds, false);
             updateDeviceDropdownSummary();
+            updateTimeFilterHint();
 
             // تزامن رابط تصدير Excel مبدئياً
             const initialFormData = $('#filterForm').serialize();
             if (initialFormData) {
                 $('#btnExport').attr('href', '/Home/Export?' + initialFormData);
             }
+
+            // أزرار الورديات السريعة
+            $(document).on('click', '.btn-time-preset', function(e) {
+                e.preventDefault();
+                const from = $(this).data('from');
+                const to = $(this).data('to');
+                $('#timeFrom').val(from);
+                $('#timeTo').val(to);
+                updateTimeFilterHint();
+                currentPage = 1;
+                updateDashboard(true);
+            });
+
+            // مسح أوقات الفلترة
+            $(document).on('click', '#btnClearTimes, #btnClearTimeFilter', function(e) {
+                e.preventDefault();
+                $('#timeFrom').val('');
+                $('#timeTo').val('');
+                updateTimeFilterHint();
+                currentPage = 1;
+                updateDashboard(true);
+            });
 
             // البحث الحي عن الأجهزة داخل القائمة المنسدلة
             $(document).on('input', '#deviceSearchInput', function() {
@@ -676,6 +771,7 @@
 
             $(document).on('change', '.filter-input:not(.device-filter-checkbox)', function() {
                 currentPage = 1;
+                updateTimeFilterHint();
                 updateDashboard(true);
             });
 
@@ -752,6 +848,52 @@
                 });
             });
         });
+
+        function formatTime12(timeStr) {
+            if (!timeStr) return '';
+            const parts = timeStr.split(':');
+            let h = parseInt(parts[0], 10);
+            const m = parts[1] || '00';
+            const ampm = h >= 12 ? 'م' : 'ص';
+            h = h % 12;
+            if (h === 0) h = 12;
+            const hStr = h < 10 ? '0' + h : h;
+            return `${hStr}:${m} ${ampm}`;
+        }
+
+        function updateTimeFilterHint() {
+            const timeFrom = $('#timeFrom').val();
+            const timeTo = $('#timeTo').val();
+            const timeMode = $('input[name="timeMode"]:checked').val() || 'daily';
+            const dateFrom = $('#dateFrom').val();
+            const dateTo = $('#dateTo').val();
+
+            const hasTime = !!(timeFrom || timeTo);
+            if (hasTime) {
+                $('#btnClearTimes, #btnClearTimeFilter').removeClass('d-none');
+            } else {
+                $('#btnClearTimes, #btnClearTimeFilter').addClass('d-none');
+            }
+
+            let text = '';
+            if (!hasTime) {
+                text = 'تصفية اليوم بالكامل (24 ساعة)';
+            } else if (timeFrom && timeTo) {
+                const from12 = formatTime12(timeFrom);
+                const to12 = formatTime12(timeTo);
+                if (timeMode === 'daily') {
+                    text = `توقيت مكرر: من ${from12} إلى ${to12} (في كل يوم)`;
+                } else {
+                    text = `نطاق مستمر: من ${dateFrom ? dateFrom + ' ' : ''}${from12} حتى ${dateTo ? dateTo + ' ' : ''}${to12}`;
+                }
+            } else if (timeFrom) {
+                text = `بدءاً من الساعة ${formatTime12(timeFrom)} فصاعداً`;
+            } else if (timeTo) {
+                text = `حتى الساعة ${formatTime12(timeTo)}`;
+            }
+
+            $('#timeFilterHintText').text(text);
+        }
 
         function updateDashboard(isManual = false) {
             let formData = $('#filterForm').serialize();

@@ -22,14 +22,19 @@ namespace HRSystem.Controllers
             _userManager = userManager;
         }
 
-        public async Task<IActionResult> Index(string searchTerm)
+        public async Task<IActionResult> Index(string? searchTerm, int? branchId, int page = 1, int pageSize = 50)
         {
             var currentUser = await _userManager.GetUserAsync(User);
-            var query = _context.Employees.Include(e => e.Branch).AsQueryable();
+            var query = _context.Employees.AsNoTracking().Include(e => e.Branch).AsQueryable();
 
             if (User.IsInRole("BranchAdmin") && currentUser?.BranchId != null)
             {
-                query = query.Where(e => e.BranchId == currentUser.BranchId);
+                branchId = currentUser.BranchId;
+            }
+
+            if (branchId.HasValue && branchId.Value > 0)
+            {
+                query = query.Where(e => e.BranchId == branchId.Value);
             }
 
             if (!string.IsNullOrEmpty(searchTerm))
@@ -96,9 +101,26 @@ namespace HRSystem.Controllers
                 query = query.Where(e => matchingList.Contains(e.No));
             }
 
-            var employees = await query.OrderByDescending(e => e.UpdatedAt ?? DateTime.MinValue).ToListAsync();
+            if (pageSize <= 0 || pageSize > 500) pageSize = 50;
+
+            int totalCount = await query.CountAsync();
+            int totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
+            if (page < 1) page = 1;
+            if (page > totalPages && totalPages > 0) page = totalPages;
+
+            var employees = await query
+                .OrderByDescending(e => e.UpdatedAt ?? DateTime.MinValue)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
             ViewBag.SearchTerm = searchTerm;
-            ViewBag.Branches = await _context.Branches.Where(b => b.IsActive == true).ToListAsync();
+            ViewBag.BranchId = branchId;
+            ViewBag.CurrentPage = page;
+            ViewBag.TotalPages = totalPages;
+            ViewBag.TotalCount = totalCount;
+            ViewBag.PageSize = pageSize;
+            ViewBag.Branches = await _context.Branches.AsNoTracking().Where(b => b.IsActive == true).ToListAsync();
             return View(employees);
         }
 

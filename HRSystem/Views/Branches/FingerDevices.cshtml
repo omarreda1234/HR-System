@@ -71,6 +71,7 @@
 
     .status-active { background: #e1f7ed; color: #1cc88a; }
     .status-inactive { background: #ffebeb; color: #e74a3b; }
+    .status-loading { background: #f1f5f9; color: #64748b; }
 
     .action-btn-group {
         display: flex;
@@ -147,6 +148,18 @@
 
     <!-- Main Table Card -->
     <div class="card premium-table-card">
+        <div class="p-3 bg-white border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span id="liveDeviceStats" class="badge bg-light text-secondary border px-3 py-2 rounded-pill fw-bold" style="font-size: 0.85rem;">
+                    <i class="fas fa-spinner fa-spin me-1 text-primary"></i> جاري فحص اتصال أجهزة البصمة (Ping)...
+                </span>
+            </div>
+            <div>
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm" id="btnRefreshDeviceStatus" onclick="loadDevicesLiveStatus()">
+                    <i class="fas fa-sync-alt me-1"></i> إعادة فحص الاتصال بالشبكة
+                </button>
+            </div>
+        </div>
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover mb-0" id="devicesTable">
@@ -203,9 +216,8 @@
                                     </div>
                                 </td>
                                 <td>
-                                    <span class="status-pill @(item.IsActive == true ? "status-active" : "status-inactive")" id="status-@item.DeviceId">
-                                        <i class="fas @(item.IsActive == true ? "fa-circle" : "fa-circle-xmark") small"></i>
-                                        @(item.IsActive == true ? "نشط" : "متوقف")
+                                    <span class="status-pill status-loading" id="status-@item.DeviceId" title="جاري فحص الاتصال بالجهاز...">
+                                        <i class="fas fa-spinner fa-spin small"></i> جاري الفحص...
                                     </span>
                                 </td>
                                 <td class="small">
@@ -223,6 +235,9 @@
                                         </button>
                                         <button class="btn btn-circle-sm btn-outline-primary" onclick="checkPort(@item.DeviceId)" title="فحص البورت">
                                             <i class="fas fa-plug"></i>
+                                        </button>
+                                        <button class="btn btn-circle-sm btn-outline-dark" onclick="auditDevice(@item.DeviceId, this)" title="فحص ومطابقة البصمات (Audit)">
+                                            <i class="fas fa-clipboard-check"></i>
                                         </button>
                                         <button class="btn btn-circle-sm btn-warning text-white" onclick="syncNow(@item.DeviceId, this)" title="سحب الحركات">
                                             <i class="fas fa-sync-alt"></i>
@@ -539,17 +554,53 @@
                 "responsive": true,
                 "order": [[ 0, "asc" ]]
             });
+            loadDevicesLiveStatus();
         });
+
+        function loadDevicesLiveStatus() {
+            $('#liveDeviceStats').html('<i class="fas fa-spinner fa-spin me-1 text-primary"></i> جاري فحص الاتصال بالأجهزة...');
+            $.get('/Branches/CheckDevicesStatus', function(res) {
+                if (res && res.success && res.devices) {
+                    let onlineCount = 0;
+                    const total = res.devices.length;
+
+                    res.devices.forEach(function(d) {
+                        const $pill = $('#status-' + d.id);
+                        if (d.online) {
+                            onlineCount++;
+                            $pill.removeClass('status-inactive status-loading')
+                                 .addClass('status-active')
+                                 .attr('title', 'متصل بالشبكة - زمن الاستجابة: ' + d.ping + ' ms')
+                                 .html('<i class="fas fa-circle small"></i> نشط <small style="font-size:0.7rem;">(' + d.ping + 'ms)</small>');
+                        } else {
+                            $pill.removeClass('status-active status-loading')
+                                 .addClass('status-inactive')
+                                 .attr('title', 'غير متصل بالشبكة (' + (d.error || 'لا يوجد استجابة') + ')')
+                                 .html('<i class="fas fa-circle-xmark small"></i> غير متصل');
+                        }
+                    });
+
+                    $('#liveDeviceStats').html('<i class="fas fa-signal me-1 text-success"></i> الأجهزة المتصلة: <strong class="text-dark">' + onlineCount + '</strong> من ' + total);
+                }
+            }).fail(function() {
+                $('#liveDeviceStats').html('<span class="text-danger"><i class="fas fa-exclamation-circle me-1"></i> تعذر فحص الحالة تلقائياً</span>');
+            });
+        }
 
         function pingDevice(id) {
             $("#log-" + id).html('<div class="spinner-border spinner-border-sm text-info"></div>');
+            const $status = $("#status-" + id);
+            $status.removeClass('status-active status-inactive').addClass('status-loading').html('<i class="fas fa-spinner fa-spin small"></i> فحص...');
+
             $.post('/Branches/Ping', { id: id }, function(res) {
                 if (res.success) {
                     $("#log-" + id).html('<span class="text-success smaller fw-bold"><i class="fas fa-check"></i> ' + res.roundtrip + '</span>');
-                    Swal.fire({ icon: 'success', title: 'متصل', text: 'زمن الاستجابة: ' + res.roundtrip, timer: 1500, showConfirmButton: false });
+                    $status.removeClass('status-inactive status-loading').addClass('status-active').html('<i class="fas fa-circle small"></i> نشط <small>(' + res.roundtrip + ')</small>');
+                    Swal.fire({ icon: 'success', title: 'متصل بالشبكة', text: 'زمن الاستجابة: ' + res.roundtrip, timer: 1500, showConfirmButton: false });
                 } else {
                     $("#log-" + id).html('<span class="text-danger smaller fw-bold"><i class="fas fa-times"></i> فشل</span>');
-                    Swal.fire({ icon: 'error', title: 'غير متصل', text: 'لا يمكن الوصول للجهاز' });
+                    $status.removeClass('status-active status-loading').addClass('status-inactive').html('<i class="fas fa-circle-xmark small"></i> غير متصل');
+                    Swal.fire({ icon: 'error', title: 'غير متصل بالشبكة', text: res.message || 'لا يمكن الوصول للجهاز' });
                 }
             });
         }
@@ -566,23 +617,128 @@
             });
         }
 
+        function auditDevice(id, btn) {
+            Swal.fire({
+                title: 'جاري فحص ومطابقة البصمات...',
+                html: '<div class="text-muted small">يتم الآن الاتصال بالجهاز وقراءة عداد الحركات وساعة الجهاز ومقارنتها بقاعدة البيانات...</div>',
+                allowOutsideClick: false,
+                didOpen: () => { Swal.showLoading(); }
+            });
+
+            $.post('/Branches/AuditDevice', { id: id }, function(res) {
+                if (!res.success) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'فشل الفحص',
+                        text: res.message
+                    });
+                    return;
+                }
+
+                // حساب الفارق بين ذاكرة الجهاز والمسجل بقاعدة البيانات
+                const diff = res.totalLogsOnDevice - res.totalLogsInDb;
+                let statusHtml = '';
+                let actionBtnText = '<i class="fas fa-magic"></i> سحب الفاقد والمطابقة الشاملة';
+
+                if (diff > 0) {
+                    actionBtnText = `<i class="fas fa-magic"></i> سحب الفاقد والمطابقة الشاملة (${diff} حركة)`;
+                    statusHtml = `
+                        <div class="alert alert-warning text-end py-2 px-3 mb-3 border-warning">
+                            <div class="fw-bold text-dark"><i class="fas fa-exclamation-triangle text-warning me-1"></i> تنبيه فاقد بصمات محتمل:</div>
+                            <div class="small mt-1">يوجد حوالي <strong class="text-danger fs-6">${diff}</strong> بصمة في ذاكرة الجهاز لم تُسجل بعد في قاعدة البيانات!</div>
+                        </div>`;
+                } else {
+                    statusHtml = `
+                        <div class="alert alert-success text-end py-2 px-3 mb-3 border-success">
+                            <div class="fw-bold text-success"><i class="fas fa-check-circle me-1"></i> مطابقة تامة:</div>
+                            <div class="small mt-1">جميع حركات البصمة المسجلة بالجهاز مسحوبة ومحفوظة بالكامل في قاعدة البيانات.</div>
+                        </div>`;
+                }
+
+                const isTimeDrifted = Math.abs(res.timeDiffMinutes) >= 3;
+                const timeStatusBadge = isTimeDrifted 
+                    ? `<span class="badge bg-danger">فارق ${res.timeDiffMinutes} دقيقة عن السيرفر</span>`
+                    : `<span class="badge bg-success">متطابقة مع السيرفر</span>`;
+
+                const modalContent = `
+                    <div style="direction: rtl; text-align: right;">
+                        <div class="mb-2 pb-2 border-bottom d-flex justify-content-between align-items-center">
+                            <div><strong>${res.deviceName}</strong> <span class="text-muted smaller">(${res.branchName})</span></div>
+                            <div class="badge bg-secondary">${res.ip}</div>
+                        </div>
+
+                        ${statusHtml}
+
+                        <div class="p-3 mb-3 rounded-3" style="background:#f8f9fc; border:1px solid #e3e6f0; font-size: 0.85rem;">
+                            <div class="row g-2">
+                                <div class="col-6 text-end"><strong>ذاكرة الجهاز:</strong> <span class="badge bg-primary fs-7">${res.totalLogsOnDevice.toLocaleString()} بصمة</span></div>
+                                <div class="col-6 text-end"><strong>المسجل بالداتابيز:</strong> <span class="badge bg-success fs-7">${res.totalLogsInDb.toLocaleString()} بصمة</span></div>
+                                <div class="col-6 text-end"><strong>عدد الموظفين بالجهاز:</strong> ${res.totalUsersOnDevice} موظف</div>
+                                <div class="col-6 text-end"><strong>أقدم بصمة بالداتابيز:</strong> <span class="text-dark">${res.earliestDbPunch}</span></div>
+                                <div class="col-12 text-end"><strong>أحدث بصمة مسجلة:</strong> <span class="text-primary fw-bold">${res.latestDbPunch}</span></div>
+                                <div class="col-12 text-end border-top pt-2 mt-2">
+                                    <strong>ساعة الجهاز:</strong> ${res.deviceTime} ${timeStatusBadge}
+                                </div>
+                                <div class="col-12 text-end text-muted smaller"><strong>آخر مزامنة بالجهاز:</strong> ${res.lastSyncTime}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                Swal.fire({
+                    title: '<i class="fas fa-clipboard-check text-primary me-2"></i> تقرير مطابقة وفحص البصمات',
+                    html: modalContent,
+                    showCancelButton: true,
+                    showDenyButton: isTimeDrifted,
+                    confirmButtonColor: '#1cc88a',
+                    denyButtonColor: '#4e73df',
+                    cancelButtonColor: '#858796',
+                    confirmButtonText: actionBtnText,
+                    denyButtonText: '<i class="fas fa-clock"></i> ضبط ساعة الجهاز',
+                    cancelButtonText: 'إغلاق'
+                }).then((actionResult) => {
+                    if (actionResult.isConfirmed) {
+                        // تشغيل سحب الفاقد والمطابقة الشاملة فوراً
+                        executeSync(id, btn, null, true);
+                    } else if (actionResult.isDenied) {
+                        // ضبط ساعة الجهاز
+                        syncDeviceTime(id, btn);
+                    }
+                });
+            }).fail(function() {
+                Swal.fire('خطأ', 'حدث خطأ أثناء فحص الجهاز', 'error');
+            });
+        }
+
         function syncNow(id, btn) {
             Swal.fire({
                 title: 'تحديد خيار المزامنة',
-                text: "اختر نوع المزامنة المطلوبة لجهاز البصمة:",
+                html: `
+                    <div style="direction: rtl; text-align: right; font-size: 0.9rem;">
+                        <p class="mb-2">اختر نوع المزامنة المطلوبة لجهاز البصمة:</p>
+                        <div class="alert alert-light border small text-dark p-2 mb-2">
+                            <strong>1. المزامنة الذكية (Smart Sync):</strong><br/>
+                            تنطلق تلقائياً من تاريخ آخر بصمة مسجلة في قاعدة البيانات مع هامش أمان لتلافي أي فترات انقطاع سابقة، وتمنع تكرار أي بصمة مسجلة.
+                        </div>
+                        <div class="alert alert-light border small text-dark p-2 mb-0">
+                            <strong>2. من تاريخ محدد:</strong><br/>
+                            لتحديد تاريخ قديم مخصص للرجوع إليه وسحب ما بعده.
+                        </div>
+                    </div>
+                `,
                 icon: 'question',
                 showCancelButton: true,
                 showDenyButton: true,
                 confirmButtonColor: '#3085d6',
                 denyButtonColor: '#f0ad4e',
                 cancelButtonColor: '#d33',
-                confirmButtonText: '<i class="fas fa-sync-alt"></i> مزامنة تلقائية',
+                confirmButtonText: '<i class="fas fa-magic"></i> مزامنة ذكية (Smart Sync)',
                 denyButtonText: '<i class="fas fa-calendar-alt"></i> مزامنة من تاريخ محدد',
                 cancelButtonText: 'إلغاء'
             }).then((result) => {
                 if (result.isConfirmed) {
-                    // المزامنة التلقائية
-                    executeSync(id, btn, null);
+                    // المزامنة الذكية
+                    executeSync(id, btn, null, false);
                 } else if (result.isDenied) {
                     // مزامنة من تاريخ محدد
                     Swal.fire({
@@ -600,22 +756,24 @@
                         }
                     }).then((dateResult) => {
                         if (dateResult.isConfirmed) {
-                            executeSync(id, btn, dateResult.value);
+                            executeSync(id, btn, dateResult.value, false);
                         }
                     });
                 }
             });
         }
 
-        function executeSync(id, btn, fromDate) {
+        function executeSync(id, btn, fromDate, fullScan = false) {
             const $btn = $(btn);
-            const originalHtml = $btn.html();
+            const originalHtml = $btn ? $btn.html() : '';
             
             // Disable and show spinner
-            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+            if ($btn && $btn.length) {
+                $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+            }
             $("#log-" + id).html('<span class="text-warning smaller fw-bold"><i class="fas fa-sync fa-spin"></i> جاري المزامنة...</span>');
 
-            $.post('/Branches/SyncNow', { id: id, fromDate: fromDate }, function(res) {
+            $.post('/Branches/SyncNow', { id: id, fromDate: fromDate, fullScan: fullScan }, function(res) {
                 if (res.success) {
                     Swal.fire({
                         icon: 'success',
@@ -634,9 +792,13 @@
                     $("#log-" + id).html('<span class="badge bg-danger text-white">فشل المزامنة</span>');
                 }
                 
-                $btn.prop('disabled', false).html(originalHtml);
+                if ($btn && $btn.length) {
+                    $btn.prop('disabled', false).html(originalHtml);
+                }
             }).fail(function() {
-                $btn.prop('disabled', false).html(originalHtml);
+                if ($btn && $btn.length) {
+                    $btn.prop('disabled', false).html(originalHtml);
+                }
                 $("#log-" + id).html('<span class="text-danger smaller fw-bold">خطأ في الاتصال</span>');
                 Swal.fire('خطأ', 'حدث خطأ غير متوقع أثناء الاتصال بالجهاز', 'error');
             });

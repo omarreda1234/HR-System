@@ -30,7 +30,7 @@ namespace HRSystem.Controllers
         }
 
 
-        public async Task<IActionResult> Index(int? branchId, int? deviceId, List<int>? deviceIds, DateTime? dateFrom, DateTime? dateTo, string searchTerm, bool calculate = false, int page = 1)
+        public async Task<IActionResult> Index(int? branchId, int? deviceId, List<int>? deviceIds, DateTime? dateFrom, DateTime? dateTo, string? timeFrom, string? timeTo, string? timeMode, string searchTerm, bool calculate = false, int page = 1)
         {
             var currentUser = await _userManager.GetUserAsync(User);
             if (User.IsInRole("BranchAdmin") && currentUser?.BranchId != null)
@@ -63,6 +63,21 @@ namespace HRSystem.Controllers
                 dateFrom = dateTo;
                 dateTo = temp;
             }
+
+            TimeSpan? parsedTimeFrom = null;
+            TimeSpan? parsedTimeTo = null;
+
+            if (!string.IsNullOrWhiteSpace(timeFrom) && TimeSpan.TryParse(timeFrom, out var tf))
+            {
+                parsedTimeFrom = tf;
+            }
+
+            if (!string.IsNullOrWhiteSpace(timeTo) && TimeSpan.TryParse(timeTo, out var tt))
+            {
+                parsedTimeTo = tt;
+            }
+
+            timeMode = string.Equals(timeMode, "range", StringComparison.OrdinalIgnoreCase) ? "range" : "daily";
 
             int pageSize = 100; // حجم الصفحة المثالي
             var baseQuery = _context.Attendances.AsNoTracking();
@@ -123,16 +138,74 @@ namespace HRSystem.Controllers
                 }
             }
 
-            if (dateFrom.HasValue)
+            if (timeMode == "range")
             {
-                var fromDate = dateFrom.Value.Date;
-                baseQuery = baseQuery.Where(l => l.CheckTime >= fromDate);
-            }
+                // نطاق زمني مستمر (من تاريخ/وقت البداية حتى تاريخ/وقت النهاية)
+                if (dateFrom.HasValue)
+                {
+                    var startDateTime = dateFrom.Value.Date;
+                    if (parsedTimeFrom.HasValue)
+                    {
+                        startDateTime = startDateTime.Add(parsedTimeFrom.Value);
+                    }
+                    baseQuery = baseQuery.Where(l => l.CheckTime >= startDateTime);
+                }
 
-            if (dateTo.HasValue)
+                if (dateTo.HasValue)
+                {
+                    var endDateTime = dateTo.Value.Date;
+                    if (parsedTimeTo.HasValue)
+                    {
+                        endDateTime = endDateTime.Add(parsedTimeTo.Value).AddSeconds(59).AddMilliseconds(999);
+                        baseQuery = baseQuery.Where(l => l.CheckTime <= endDateTime);
+                    }
+                    else
+                    {
+                        endDateTime = endDateTime.AddDays(1);
+                        baseQuery = baseQuery.Where(l => l.CheckTime < endDateTime);
+                    }
+                }
+            }
+            else
             {
-                var toDate = dateTo.Value.Date.AddDays(1);
-                baseQuery = baseQuery.Where(l => l.CheckTime < toDate);
+                // توقيت يومي مكرر (ساعات محددة خلال كل يوم في النطاق الزمني)
+                if (dateFrom.HasValue)
+                {
+                    var fromDate = dateFrom.Value.Date;
+                    baseQuery = baseQuery.Where(l => l.CheckTime >= fromDate);
+                }
+
+                if (dateTo.HasValue)
+                {
+                    var toDate = dateTo.Value.Date.AddDays(1);
+                    baseQuery = baseQuery.Where(l => l.CheckTime < toDate);
+                }
+
+                if (parsedTimeFrom.HasValue && parsedTimeTo.HasValue)
+                {
+                    var tFrom = parsedTimeFrom.Value;
+                    var tTo = parsedTimeTo.Value.Add(TimeSpan.FromSeconds(59).Add(TimeSpan.FromMilliseconds(999)));
+
+                    if (tFrom <= tTo)
+                    {
+                        baseQuery = baseQuery.Where(l => l.CheckTime.TimeOfDay >= tFrom && l.CheckTime.TimeOfDay <= tTo);
+                    }
+                    else
+                    {
+                        // وردية ليلية متداخلة خلال كل يوم (مثال: من 22:00 إلى 06:00 صباحاً)
+                        baseQuery = baseQuery.Where(l => l.CheckTime.TimeOfDay >= tFrom || l.CheckTime.TimeOfDay <= tTo);
+                    }
+                }
+                else if (parsedTimeFrom.HasValue)
+                {
+                    var tFrom = parsedTimeFrom.Value;
+                    baseQuery = baseQuery.Where(l => l.CheckTime.TimeOfDay >= tFrom);
+                }
+                else if (parsedTimeTo.HasValue)
+                {
+                    var tTo = parsedTimeTo.Value.Add(TimeSpan.FromSeconds(59).Add(TimeSpan.FromMilliseconds(999)));
+                    baseQuery = baseQuery.Where(l => l.CheckTime.TimeOfDay <= tTo);
+                }
             }
 
             if (!string.IsNullOrEmpty(searchTerm))
@@ -270,6 +343,9 @@ namespace HRSystem.Controllers
             ViewBag.SearchTerm = searchTerm;
             ViewBag.DateFrom = dateFrom?.ToString("yyyy-MM-dd");
             ViewBag.DateTo = dateTo?.ToString("yyyy-MM-dd");
+            ViewBag.TimeFrom = timeFrom;
+            ViewBag.TimeTo = timeTo;
+            ViewBag.TimeMode = timeMode;
             ViewBag.CurrentPage = page;
             ViewBag.TotalPages = totalPages;
             ViewBag.Calculate = calculate;
@@ -332,7 +408,7 @@ namespace HRSystem.Controllers
                 missingDevices = missingDevices
             });
         }
-        public async Task<IActionResult> Export(int? branchId, int? deviceId, List<int>? deviceIds, DateTime? dateFrom, DateTime? dateTo, string searchTerm, bool calculate = false)
+        public async Task<IActionResult> Export(int? branchId, int? deviceId, List<int>? deviceIds, DateTime? dateFrom, DateTime? dateTo, string? timeFrom, string? timeTo, string? timeMode, string searchTerm, bool calculate = false)
         {
             if (!User.Identity.IsAuthenticated) return Challenge();
 
@@ -349,6 +425,21 @@ namespace HRSystem.Controllers
             {
                 return Forbid();
             }
+
+            TimeSpan? parsedTimeFrom = null;
+            TimeSpan? parsedTimeTo = null;
+
+            if (!string.IsNullOrWhiteSpace(timeFrom) && TimeSpan.TryParse(timeFrom, out var tf))
+            {
+                parsedTimeFrom = tf;
+            }
+
+            if (!string.IsNullOrWhiteSpace(timeTo) && TimeSpan.TryParse(timeTo, out var tt))
+            {
+                parsedTimeTo = tt;
+            }
+
+            timeMode = string.Equals(timeMode, "range", StringComparison.OrdinalIgnoreCase) ? "range" : "daily";
 
             var query = from att in _context.Attendances
                         join emp in _context.Employees on att.EmployeeCode equals emp.No into employees
@@ -406,11 +497,66 @@ namespace HRSystem.Controllers
                 }
             }
 
-            if (dateFrom.HasValue)
-                query = query.Where(x => x.att.CheckTime >= dateFrom.Value.Date);
+            if (timeMode == "range")
+            {
+                if (dateFrom.HasValue)
+                {
+                    var startDateTime = dateFrom.Value.Date;
+                    if (parsedTimeFrom.HasValue)
+                    {
+                        startDateTime = startDateTime.Add(parsedTimeFrom.Value);
+                    }
+                    query = query.Where(x => x.att.CheckTime >= startDateTime);
+                }
 
-            if (dateTo.HasValue)
-                query = query.Where(x => x.att.CheckTime < dateTo.Value.Date.AddDays(1));
+                if (dateTo.HasValue)
+                {
+                    var endDateTime = dateTo.Value.Date;
+                    if (parsedTimeTo.HasValue)
+                    {
+                        endDateTime = endDateTime.Add(parsedTimeTo.Value).AddSeconds(59).AddMilliseconds(999);
+                        query = query.Where(x => x.att.CheckTime <= endDateTime);
+                    }
+                    else
+                    {
+                        endDateTime = endDateTime.AddDays(1);
+                        query = query.Where(x => x.att.CheckTime < endDateTime);
+                    }
+                }
+            }
+            else
+            {
+                if (dateFrom.HasValue)
+                    query = query.Where(x => x.att.CheckTime >= dateFrom.Value.Date);
+
+                if (dateTo.HasValue)
+                    query = query.Where(x => x.att.CheckTime < dateTo.Value.Date.AddDays(1));
+
+                if (parsedTimeFrom.HasValue && parsedTimeTo.HasValue)
+                {
+                    var tFrom = parsedTimeFrom.Value;
+                    var tTo = parsedTimeTo.Value.Add(TimeSpan.FromSeconds(59).Add(TimeSpan.FromMilliseconds(999)));
+
+                    if (tFrom <= tTo)
+                    {
+                        query = query.Where(x => x.att.CheckTime.TimeOfDay >= tFrom && x.att.CheckTime.TimeOfDay <= tTo);
+                    }
+                    else
+                    {
+                        query = query.Where(x => x.att.CheckTime.TimeOfDay >= tFrom || x.att.CheckTime.TimeOfDay <= tTo);
+                    }
+                }
+                else if (parsedTimeFrom.HasValue)
+                {
+                    var tFrom = parsedTimeFrom.Value;
+                    query = query.Where(x => x.att.CheckTime.TimeOfDay >= tFrom);
+                }
+                else if (parsedTimeTo.HasValue)
+                {
+                    var tTo = parsedTimeTo.Value.Add(TimeSpan.FromSeconds(59).Add(TimeSpan.FromMilliseconds(999)));
+                    query = query.Where(x => x.att.CheckTime.TimeOfDay <= tTo);
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(searchTerm))
             {
@@ -625,6 +771,7 @@ namespace HRSystem.Controllers
                         _logger?.LogInformation("Attempting connect to {Ip}:{Port}", deviceRecord.Ipaddress, port);
                         if (device.Connect_Net(deviceRecord.Ipaddress, port))
                         {
+                            try { device.SetDeviceTime(1); } catch { }
                             device.EnableDevice(1, false);
                             if (device.ReadGeneralLogData(1))
                             {
@@ -632,9 +779,24 @@ namespace HRSystem.Controllers
                                 int verifyMode = 0, inOutMode = 0, year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, workCode = 0;
                                 int count = 0, newLogsCount = 0;
 
-                                // only consider logs after last sync to avoid reading whole history every time
-                                var lastSync = deviceRecord.LastSyncTime ?? new DateTime(1900, 1, 1);
-                                var fetchStart = lastSync > new DateTime(1900, 1, 1) ? lastSync.AddDays(-1) : lastSync;
+                                var maxValidDate = DateTime.Now.AddDays(1);
+                                var lastDbPunch = await _context.Attendances
+                                    .Where(a => a.DeviceId == deviceRecord.DeviceId && a.CheckTime <= maxValidDate)
+                                    .MaxAsync(a => (DateTime?)a.CheckTime);
+
+                                DateTime fetchStart;
+                                if (lastDbPunch.HasValue)
+                                {
+                                    fetchStart = lastDbPunch.Value.AddDays(-3);
+                                }
+                                else if (deviceRecord.LastSyncTime.HasValue && deviceRecord.LastSyncTime.Value <= maxValidDate)
+                                {
+                                    fetchStart = deviceRecord.LastSyncTime.Value.AddDays(-7);
+                                }
+                                else
+                                {
+                                    fetchStart = new DateTime(1900, 1, 1);
+                                }
 
                                 // pre-load existing keys for this device after fetchStart to avoid per-row DB queries
                                 var existingKeys = await _context.Attendances

@@ -223,6 +223,66 @@ namespace HRSystem.Controllers
             }
         }
 
+        [HttpGet]
+        public async Task<IActionResult> CheckDevicesStatus()
+        {
+            var currentUser = await _userManager.GetUserAsync(User);
+            var query = _context.FingerDevices.AsNoTracking().AsQueryable();
+
+            if (User.IsInRole("BranchAdmin") && currentUser?.BranchId != null)
+            {
+                query = query.Where(d => d.BranchId == currentUser.BranchId);
+            }
+
+            var devices = await query
+                .Select(d => new { d.DeviceId, d.DeviceName, d.Ipaddress, d.Port })
+                .ToListAsync();
+
+            var pingTasks = devices.Select(async d =>
+            {
+                bool isOnline = false;
+                long roundtrip = 0;
+                string error = "";
+
+                if (!string.IsNullOrWhiteSpace(d.Ipaddress))
+                {
+                    try
+                    {
+                        using var ping = new Ping();
+                        var reply = await ping.SendPingAsync(d.Ipaddress.Trim(), 1500);
+                        if (reply.Status == IPStatus.Success)
+                        {
+                            isOnline = true;
+                            roundtrip = reply.RoundtripTime;
+                        }
+                        else
+                        {
+                            error = reply.Status.ToString();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex.Message;
+                    }
+                }
+                else
+                {
+                    error = "بدون عنوان IP";
+                }
+
+                return new
+                {
+                    id = d.DeviceId,
+                    online = isOnline,
+                    ping = roundtrip,
+                    error = error
+                };
+            });
+
+            var results = await Task.WhenAll(pingTasks);
+            return Json(new { success = true, devices = results });
+        }
+
         [HttpPost]
         public async Task<IActionResult> CheckPort(int id)
         {
@@ -317,7 +377,7 @@ namespace HRSystem.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> SyncNow(int id, DateTime? fromDate = null)
+        public async Task<IActionResult> SyncNow(int id, DateTime? fromDate = null, bool fullScan = false)
         {
             if (!await CheckDeviceAccess(id)) return Json(new { success = false, message = "Access Denied." });
 
@@ -355,9 +415,43 @@ namespace HRSystem.Controllers
                             devTimeStr = $"{devYear}/{devMonth:D2}/{devDay:D2} {devHour:D2}:{devMinute:D2}:{devSecond:D2}";
                         }
 
-                        // 1. وقت آخر سحب لهذا الجهاز (استخدام تاريخ آمن لـ SQL Server)
-                        var lastSync = deviceRecord.LastSyncTime ?? new DateTime(1900, 1, 1);
-                        var fetchStart = fromDate ?? (lastSync > new DateTime(1900, 1, 1) ? lastSync.AddDays(-1) : lastSync);
+                        // مزامنة ساعة جهاز البصمة تلقائياً مع توقيت السيرفر لمنع أي انحراف زمني
+                        try { device.SetDeviceTime(1); } catch { }
+
+                        var maxValidDate = DateTime.Now.AddDays(1);
+
+                        // 1. وقت بداية السحب الذكي (Smart Watermark):
+                        DateTime fetchStart;
+                        if (fullScan)
+                        {
+                            // فحص شامل ومطابقة لكافة البصمات في ذاكرة الجهاز
+                            fetchStart = new DateTime(1900, 1, 1);
+                        }
+                        else if (fromDate.HasValue)
+                        {
+                            fetchStart = fromDate.Value;
+                        }
+                        else
+                        {
+                            // السحب الذكي: الانطلاق من تاريخ أحدث بصمة صحيحة مسجلة (تجاهل أي تواريخ مستقبلية خاطئة)
+                            var lastDbPunch = await _context.Attendances
+                                .Where(a => a.DeviceId == id && a.CheckTime <= maxValidDate)
+                                .MaxAsync(a => (DateTime?)a.CheckTime);
+
+                            if (lastDbPunch.HasValue)
+                            {
+                                // الرجوع 3 أيام قبل أحدث بصمة مسجلة كأمان تام لأي انقطاعات أو تأخير
+                                fetchStart = lastDbPunch.Value.AddDays(-3);
+                            }
+                            else if (deviceRecord.LastSyncTime.HasValue && deviceRecord.LastSyncTime.Value <= maxValidDate)
+                            {
+                                fetchStart = deviceRecord.LastSyncTime.Value.AddDays(-7);
+                            }
+                            else
+                            {
+                                fetchStart = new DateTime(1900, 1, 1);
+                            }
+                        }
 
                         // 2. كاش الموظفين المتاحين مع دعم مطابقة الأكواد المرنة (بدون أصفار بادئة)
                         var employees = await _context.Employees.AsNoTracking().Select(e => e.No).ToListAsync();
@@ -373,9 +467,13 @@ namespace HRSystem.Controllers
                                 employeeMap[normalized] = empNo;
                         }
                         
-                        // 3. تحضير الـ Keys الموجودة فعلياً لهذا الجهاز (لتسريع الفحص) من بعد تاريخ بدء السحب الآمن
-                        var existingKeys = await _context.Attendances
-                            .Where(a => a.DeviceId == id && a.CheckTime >= fetchStart)
+                        // 3. تحضير الـ Keys المسجلة مسبقاً لمنع التكرار
+                        var existingQuery = _context.Attendances.Where(a => a.DeviceId == id);
+                        if (fetchStart > new DateTime(1900, 1, 1))
+                        {
+                            existingQuery = existingQuery.Where(a => a.CheckTime >= fetchStart);
+                        }
+                        var existingKeys = await existingQuery
                             .Select(a => a.EmployeeCode + "|" + a.CheckTime.Ticks)
                             .ToListAsync();
                         var existingSet = new HashSet<string>(existingKeys);
@@ -394,7 +492,10 @@ namespace HRSystem.Controllers
                             DateTime logDate;
                             try { logDate = new DateTime(year, month, day, hour, minute, second); } catch { continue; }
                             
-                            // 4. تخطي كل ما هو قديم فوراً
+                            // تجاهل أي تاريخ مستقبلي تالف
+                            if (logDate > maxValidDate) continue;
+
+                            // 4. تخطي كل ما هو قبل تاريخ بدء السحب
                             if (logDate <= fetchStart) continue;
 
                             string exactEmployeeCode = null;
@@ -496,9 +597,8 @@ namespace HRSystem.Controllers
                         int errorCode = 0;
                         device.GetLastError(ref errorCode);
                         device.EnableDevice(1, true);
-                        deviceRecord.LastSyncTime = DateTime.Now;
-                        await _context.SaveChangesAsync();
-                        return Json(new { success = false, message = $"الفشل في قراءة البيانات (تأكد من رقم Machine ID = 1) - كود الخطأ: {errorCode}" });
+                        // لا نحدث LastSyncTime في حالة الفشل حتى لا تسقط أي بصمات لاحقاً
+                        return Json(new { success = false, message = $"الفشل في قراءة البيانات من الجهاز (تأكد من رقم Machine ID = 1) - كود الخطأ: {errorCode}" });
                     }
                 }
                 else
@@ -522,6 +622,108 @@ namespace HRSystem.Controllers
                 syncLock.Release();
             }
         }
+
+        [HttpPost]
+        public async Task<IActionResult> AuditDevice(int id)
+        {
+            if (!await CheckDeviceAccess(id)) return Json(new { success = false, message = "Access Denied." });
+
+            var syncLock = HRSystem.Services.DeviceSyncLock.GetLock(id);
+            if (!await syncLock.WaitAsync(2000))
+            {
+                return Json(new { success = false, message = "الجهاز قيد الاستخدام أو المزامنة حالياً، يرجى الانتظار ثواني." });
+            }
+
+            var deviceRecord = await _context.FingerDevices.Include(d => d.Branch).FirstOrDefaultAsync(d => d.DeviceId == id);
+            if (deviceRecord == null || string.IsNullOrEmpty(deviceRecord.Ipaddress))
+            {
+                syncLock.Release();
+                return Json(new { success = false, message = "الجهاز غير موجود أو بدون عنوان IP." });
+            }
+
+            int port = deviceRecord.Port ?? 4370;
+            CZKEM? device = null;
+            try
+            {
+                device = new CZKEM();
+                if (!device.Connect_Net(deviceRecord.Ipaddress, port))
+                {
+                    int err = 0;
+                    device.GetLastError(ref err);
+                    return Json(new { success = false, message = $"تعذر الاتصال بالجهاز على {deviceRecord.Ipaddress}:{port} (كود الخطأ: {err})" });
+                }
+
+                // 1. قراءة وقت الجهاز ومقارنته بالسيرفر
+                int devYear = 0, devMonth = 0, devDay = 0, devHour = 0, devMinute = 0, devSecond = 0;
+                string devTimeStr = "غير متاح";
+                DateTime? devTime = null;
+                if (device.GetDeviceTime(1, ref devYear, ref devMonth, ref devDay, ref devHour, ref devMinute, ref devSecond))
+                {
+                    devTime = new DateTime(devYear, devMonth, devDay, devHour, devMinute, devSecond);
+                    devTimeStr = devTime.Value.ToString("yyyy/MM/dd hh:mm:ss tt");
+                }
+
+                // 2. إجمالي البصمات في ذاكرة الجهاز (Status 6 = Attendance Record Count)
+                int totalLogsOnDevice = 0;
+                device.GetDeviceStatus(1, 6, ref totalLogsOnDevice);
+
+                // 3. إجمالي المستخدمين على الجهاز (Status 2 = User Count)
+                int totalUsersOnDevice = 0;
+                device.GetDeviceStatus(1, 2, ref totalUsersOnDevice);
+
+                // 4. البصمات المسجلة في قاعدة البيانات لهذا الجهاز
+                int totalLogsInDb = await _context.Attendances.CountAsync(a => a.DeviceId == id);
+
+                var maxValidDate = DateTime.Now.AddDays(1);
+
+                // 5. تاريخ أحدث بصمة صحيحة مسجلة في قاعدة البيانات
+                var latestDbPunch = await _context.Attendances
+                    .Where(a => a.DeviceId == id && a.CheckTime <= maxValidDate)
+                    .MaxAsync(a => (DateTime?)a.CheckTime);
+
+                // 6. تاريخ أقدم بصمة مسجلة في قاعدة البيانات
+                var earliestDbPunch = await _context.Attendances
+                    .Where(a => a.DeviceId == id && a.CheckTime <= maxValidDate)
+                    .MinAsync(a => (DateTime?)a.CheckTime);
+
+                var serverTime = DateTime.Now;
+                double timeDiffMinutes = devTime.HasValue ? Math.Round((serverTime - devTime.Value).TotalMinutes, 1) : 0;
+
+                device.Disconnect();
+
+                return Json(new
+                {
+                    success = true,
+                    deviceId = id,
+                    deviceName = deviceRecord.DeviceName,
+                    branchName = deviceRecord.Branch?.BranchName ?? "غير محدد",
+                    ip = deviceRecord.Ipaddress + ":" + port,
+                    totalLogsOnDevice = totalLogsOnDevice,
+                    totalUsersOnDevice = totalUsersOnDevice,
+                    totalLogsInDb = totalLogsInDb,
+                    latestDbPunch = latestDbPunch?.ToString("yyyy/MM/dd hh:mm tt") ?? "لا توجد بصمات بعد",
+                    earliestDbPunch = earliestDbPunch?.ToString("yyyy/MM/dd") ?? "لا توجد بصمات بعد",
+                    deviceTime = devTimeStr,
+                    serverTime = serverTime.ToString("yyyy/MM/dd hh:mm:ss tt"),
+                    timeDiffMinutes = timeDiffMinutes,
+                    lastSyncTime = deviceRecord.LastSyncTime?.ToString("yyyy/MM/dd hh:mm tt") ?? "لم يسبق"
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "خطأ أثناء فحص ومطابقة الجهاز: " + ex.Message });
+            }
+            finally
+            {
+                if (device != null)
+                {
+                    try { device.Disconnect(); } catch { }
+                    try { System.Runtime.InteropServices.Marshal.ReleaseComObject(device); } catch { }
+                }
+                syncLock.Release();
+            }
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetDeviceZkInfo(int id)
         {

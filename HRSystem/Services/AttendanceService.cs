@@ -314,6 +314,9 @@ namespace HRSystem.Services
                     return false;
                 }
 
+                // مزامنة ساعة جهاز البصمة تلقائياً مع توقيت السيرفر لمنع أي انحراف زمني
+                try { device.SetDeviceTime(1); } catch { }
+
                 device.EnableDevice(1, false);
 
                 if (device.ReadGeneralLogData(1))
@@ -322,9 +325,26 @@ namespace HRSystem.Services
                     int verifyMode = 0, inOutMode = 0, year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, workCode = 0;
                     int newLogsCount = 0;
 
-                    // وقت بداية السحب الآمن (استخدام تاريخ آمن لـ SQL Server)
-                    var lastSync = deviceRecord.LastSyncTime ?? new DateTime(1900, 1, 1);
-                    var fetchStart = lastSync > new DateTime(1900, 1, 1) ? lastSync.AddDays(-1) : lastSync;
+                    // السحب الذكي (Smart Watermark): الانطلاق من تاريخ أحدث بصمة مسجلة فعلياً في قاعدة البيانات
+                    // لضمان سحب كافة البصمات حتى لو انقطع الفرع أياماً أو أسابيع
+                    var maxValidDate = DateTime.Now.AddDays(1);
+                    var lastDbPunch = await context.Attendances
+                        .Where(a => a.DeviceId == deviceId && a.CheckTime <= maxValidDate)
+                        .MaxAsync(a => (DateTime?)a.CheckTime, stoppingToken);
+
+                    DateTime fetchStart;
+                    if (lastDbPunch.HasValue)
+                    {
+                        fetchStart = lastDbPunch.Value.AddDays(-3);
+                    }
+                    else if (deviceRecord.LastSyncTime.HasValue && deviceRecord.LastSyncTime.Value <= maxValidDate)
+                    {
+                        fetchStart = deviceRecord.LastSyncTime.Value.AddDays(-7);
+                    }
+                    else
+                    {
+                        fetchStart = new DateTime(1900, 1, 1);
+                    }
 
                     // كاش الموظفين المتاحين مع دعم مطابقة الأكواد المرنة (بدون أصفار بادئة)
                     var employees = await context.Employees.AsNoTracking().Select(e => e.No).ToListAsync(stoppingToken);
@@ -358,6 +378,7 @@ namespace HRSystem.Services
                         DateTime logDate;
                         try { logDate = new DateTime(year, month, day, hour, minute, second); } catch { continue; }
 
+                        if (logDate > maxValidDate) continue;
                         if (logDate <= fetchStart) continue;
 
                         string? exactEmployeeCode = null;
@@ -438,9 +459,11 @@ namespace HRSystem.Services
                 }
                 else
                 {
-                    // حتى في حال عدم وجود سجلات جديدة، طالما تم الاتصال نحدث LastSyncTime
-                    deviceRecord.LastSyncTime = DateTime.Now;
-                    await context.SaveChangesAsync(stoppingToken);
+                    // في حال فشل قراءة السجلات، لا نحدث LastSyncTime حتى لا تسقط أي بصمات مستقبلاً
+                    int errCode = 0;
+                    device.GetLastError(ref errCode);
+                    _logger.LogWarning("Device {DeviceId} ({Name}): Failed to read log data (ZK Error: {Err}). LastSyncTime not advanced.",
+                        deviceId, deviceRecord.DeviceName, errCode);
                 }
 
                 device.EnableDevice(1, true);

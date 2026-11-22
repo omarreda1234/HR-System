@@ -99,6 +99,27 @@
             color: #4e73df;
         }
 
+        .nav-new-tab-btn {
+            opacity: 0.35;
+            font-size: 0.72rem;
+            color: #64748b;
+            padding: 3px 5px;
+            margin-right: -4px;
+            margin-left: 2px;
+            border-radius: 4px;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .nav-new-tab-btn:hover {
+            opacity: 1;
+            color: #4e73df;
+            background: rgba(78, 115, 223, 0.12);
+            transform: scale(1.15);
+        }
+
         /* Dropdown Styling */
         .dropdown-menu {
             border: 1px solid #edf2f7;
@@ -172,34 +193,52 @@
                 
                 <div class="collapse navbar-collapse" id="mainNavbar">
                     <ul class="navbar-nav me-auto mb-2 mb-xl-0">
-                        <li class="nav-item">
+                        <li class="nav-item d-flex align-items-center">
                             <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index">
                                 <i class="fas fa-fingerprint"></i> <span>البصمات</span>
                             </a>
+                            <a href="@Url.Action("Index", "Home")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة البصمات في تبويب جديد مستقل">
+                                <i class="fas fa-arrow-up-right-from-square"></i>
+                            </a>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item d-flex align-items-center">
                             <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Employees" ? "active" : "")" asp-controller="Employees" asp-action="Index">
                                 <i class="fas fa-users"></i> <span>الموظفين</span>
                             </a>
+                            <a href="@Url.Action("Index", "Employees")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة الموظفين في تبويب جديد مستقل">
+                                <i class="fas fa-arrow-up-right-from-square"></i>
+                            </a>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item d-flex align-items-center">
                             <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Branches" && ViewContext.RouteData.Values["Action"]?.ToString() == "Index" ? "active" : "")" asp-controller="Branches" asp-action="Index">
                                 <i class="fas fa-store-alt"></i> <span>الفروع</span>
                             </a>
+                            <a href="@Url.Action("Index", "Branches")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة الفروع في تبويب جديد مستقل">
+                                <i class="fas fa-arrow-up-right-from-square"></i>
+                            </a>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item d-flex align-items-center">
                             <a class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "FingerDevices" ? "active" : "")" asp-controller="Branches" asp-action="FingerDevices">
                                 <i class="fas fa-hdd"></i> <span>أجهزة البصمة</span>
                             </a>
+                            <a href="@Url.Action("FingerDevices", "Branches")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة أجهزة البصمة في تبويب جديد مستقل">
+                                <i class="fas fa-arrow-up-right-from-square"></i>
+                            </a>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item d-flex align-items-center">
                             <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ZkSync" ? "active" : "")" asp-controller="ZkSync" asp-action="Index">
                                 <i class="fas fa-desktop"></i> <span>ربط ZKTeco</span>
                             </a>
+                            <a href="@Url.Action("Index", "ZkSync")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة ربط ZKTeco في تبويب جديد مستقل">
+                                <i class="fas fa-arrow-up-right-from-square"></i>
+                            </a>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item d-flex align-items-center">
                             <a class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "ManageNames" ? "active" : "")" asp-controller="Fingerprint" asp-action="ManageNames">
                                 <i class="fas fa-id-card-clip"></i> <span>أسماء البصمة</span>
+                            </a>
+                            <a href="@Url.Action("ManageNames", "Fingerprint")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة أسماء البصمة في تبويب جديد مستقل">
+                                <i class="fas fa-arrow-up-right-from-square"></i>
                             </a>
                         </li>
                     </ul>

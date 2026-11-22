@@ -92,21 +92,39 @@
 
 <div class="container-fluid pt-5 mt-4">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-        <h2>إدارة الموظفين</h2>
-        <div class="d-flex gap-3 flex-wrap align-items-center">
-            <div class="d-inline-flex">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fas fa-users text-primary me-2"></i> إدارة الموظفين</h2>
+            <p class="text-muted small mb-0">عرض وتعديل ونقل بصمات الموظفين وسرعة تصفح عالية</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <form id="employeeSearchForm" method="get" asp-action="Index" class="d-flex gap-2 align-items-center flex-wrap" onsubmit="event.preventDefault(); performLiveEmployeeSearch(1);">
+                <input type="hidden" id="employeePageSize" name="pageSize" value="@ViewBag.PageSize" />
                 <div class="input-group shadow-sm" style="border-radius: 8px; overflow: hidden;">
-                    <input type="text" id="customSearchInput" class="form-control border-0" placeholder="بحث بكود أو عدة أكواد (مثال: 101, 102) أو الاسم..." style="min-width: 320px;" value="@ViewBag.SearchTerm" title="يدعم البحث بعدة أكواد مفصولة بفواصل , أو مسافات">
-                    <span class="input-group-text bg-white border-0 text-muted px-3">
-                        <i class="fas fa-search"></i>
-                    </span>
+                    <input type="text" id="customSearchInput" name="searchTerm" class="form-control border-0" placeholder="بحث فوري بكود أو عدة أكواد أو الاسم..." style="min-width: 280px;" value="@ViewBag.SearchTerm" autocomplete="off" title="ابحث مباشرة بمجرد الكتابة">
+                    <button type="button" id="btnClearSearch" class="btn btn-light text-muted border-0 @(string.IsNullOrEmpty(ViewBag.SearchTerm) ? "d-none" : "")" onclick="clearEmployeeSearch()" title="إلغاء البحث وعرض الجميع">
+                        <i class="fas fa-times"></i>
+                    </button>
+                    <button type="submit" class="btn btn-primary px-3" title="بحث">
+                        <i class="fas fa-search" id="employeeSearchIcon"></i>
+                    </button>
                 </div>
-            </div>
+
+                <select id="employeeBranchSelect" name="branchId" class="form-select shadow-sm" onchange="performLiveEmployeeSearch(1)" style="border-radius: 8px; min-width: 160px;">
+                    <option value="">-- جميع الفروع --</option>
+                    @if (ViewBag.Branches != null)
+                    {
+                        foreach (var b in (IEnumerable<HRSystem.Models.Branch>)ViewBag.Branches)
+                        {
+                            <option value="@b.BranchId" selected="@(ViewBag.BranchId == b.BranchId)">@b.BranchName</option>
+                        }
+                    }
+                </select>
+            </form>
 
             <form asp-action="Import" method="post" enctype="multipart/form-data" class="d-inline-flex gap-2 border-start ps-3 ms-1">
                 <input type="file" name="excelFile" class="form-control" accept=".xlsx, .xls" required style="border-radius: 8px;" />
                 <button type="submit" class="btn btn-success text-nowrap" style="border-radius: 8px;">
-                    <i class="fas fa-file-excel"></i> استيراد من Excel
+                    <i class="fas fa-file-excel me-1"></i> استيراد من Excel
                 </button>
             </form>
         </div>
@@ -128,10 +146,27 @@
         </div>
     }
 
-    <div class="card shadow mb-4">
-        <div class="card-header py-3 d-flex justify-content-between align-items-center bg-white border-bottom">
-            <h6 class="m-0 font-weight-bold text-primary">قائمة الموظفين</h6>
-            <span class="badge bg-primary-soft text-primary rounded-pill px-3">آخر 100 موظف</span>
+    <div class="card shadow mb-4" id="employeesTableCard">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center bg-white border-bottom flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-list me-1"></i> قائمة الموظفين</h6>
+                <span class="badge bg-primary-soft text-primary border rounded-pill px-3 py-1">
+                    إجمالي الموظفين: @ViewBag.TotalCount
+                </span>
+            </div>
+            <div class="d-flex align-items-center gap-2 text-muted small">
+                <span>سجلات بالصفحة:</span>
+                <select id="pageSizeSelect" class="form-select form-select-sm" style="width: 80px; border-radius: 8px;" onchange="changePageSize(this.value)">
+                    <option value="25" selected="@(ViewBag.PageSize == 25)">25</option>
+                    <option value="50" selected="@(ViewBag.PageSize == 50)">50</option>
+                    <option value="100" selected="@(ViewBag.PageSize == 100)">100</option>
+                    <option value="200" selected="@(ViewBag.PageSize == 200)">200</option>
+                </select>
+                @if (ViewBag.TotalCount > 0)
+                {
+                    <span>(عرض @((ViewBag.CurrentPage - 1) * ViewBag.PageSize + 1) - @(Math.Min((int)ViewBag.CurrentPage * (int)ViewBag.PageSize, (int)ViewBag.TotalCount)) من @ViewBag.TotalCount)</span>
+                }
+            </div>
         </div>
         <div class="card-body">
             <div class="table-responsive">
@@ -215,6 +250,71 @@
                 </table>
             </div>
         </div>
+
+        <!-- Pagination Controls -->
+        @if (ViewBag.TotalPages > 1)
+        {
+            int currentPage = ViewBag.CurrentPage;
+            int totalPages = ViewBag.TotalPages;
+            int startPage = Math.Max(1, currentPage - 2);
+            int endPage = Math.Min(totalPages, currentPage + 2);
+
+            <div class="card-footer bg-white border-top p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="text-muted small">
+                    الصفحة <strong>@currentPage</strong> من <strong>@totalPages</strong> (إجمالي @ViewBag.TotalCount موظف)
+                </div>
+                <nav aria-label="Page navigation">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                            <a class="page-link" href="@Url.Action("Index", new { page = 1, pageSize = ViewBag.PageSize, searchTerm = ViewBag.SearchTerm, branchId = ViewBag.BranchId })" title="الصفحة الأولى">
+                                <i class="fas fa-angle-double-right"></i>
+                            </a>
+                        </li>
+                        <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                            <a class="page-link" href="@Url.Action("Index", new { page = currentPage - 1, pageSize = ViewBag.PageSize, searchTerm = ViewBag.SearchTerm, branchId = ViewBag.BranchId })" title="السابق">
+                                السابق
+                            </a>
+                        </li>
+
+                        @if (startPage > 1)
+                        {
+                            <li class="page-item"><a class="page-link" href="@Url.Action("Index", new { page = 1, pageSize = ViewBag.PageSize, searchTerm = ViewBag.SearchTerm, branchId = ViewBag.BranchId })">1</a></li>
+                            @if (startPage > 2)
+                            {
+                                <li class="page-item disabled"><span class="page-link">...</span></li>
+                            }
+                        }
+
+                        @for (int i = startPage; i <= endPage; i++)
+                        {
+                            <li class="page-item @(i == currentPage ? "active" : "")">
+                                <a class="page-link" href="@Url.Action("Index", new { page = i, pageSize = ViewBag.PageSize, searchTerm = ViewBag.SearchTerm, branchId = ViewBag.BranchId })">@i</a>
+                            </li>
+                        }
+
+                        @if (endPage < totalPages)
+                        {
+                            @if (endPage < totalPages - 1)
+                            {
+                                <li class="page-item disabled"><span class="page-link">...</span></li>
+                            }
+                            <li class="page-item"><a class="page-link" href="@Url.Action("Index", new { page = totalPages, pageSize = ViewBag.PageSize, searchTerm = ViewBag.SearchTerm, branchId = ViewBag.BranchId })">@totalPages</a></li>
+                        }
+
+                        <li class="page-item @(currentPage == totalPages ? "disabled" : "")">
+                            <a class="page-link" href="@Url.Action("Index", new { page = currentPage + 1, pageSize = ViewBag.PageSize, searchTerm = ViewBag.SearchTerm, branchId = ViewBag.BranchId })" title="التالي">
+                                التالي
+                            </a>
+                        </li>
+                        <li class="page-item @(currentPage == totalPages ? "disabled" : "")">
+                            <a class="page-link" href="@Url.Action("Index", new { page = totalPages, pageSize = ViewBag.PageSize, searchTerm = ViewBag.SearchTerm, branchId = ViewBag.BranchId })" title="الصفحة الأخيرة">
+                                <i class="fas fa-angle-double-left"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
     </div>
 
     <div class="card mt-4">
@@ -469,35 +569,28 @@
                     }
                 });
             });
+            function changePageSize(size) {
+                const params = new URLSearchParams(window.location.search);
+                params.set('pageSize', size);
+                params.set('page', '1');
+                window.location.search = params.toString();
+            }
+
             $(document).ready(function () {
-                var table = $('#employeesTable').DataTable({
-                    "language": {
-                        "url": "//cdn.datatables.net/plug-ins/1.13.6/i18n/ar.json"
-                    },
-                    "pageLength": 10,
-                    "lengthMenu": [[10, 25, 50, 100, -1], [10, 25, 50, 100, "الكل"]],
-                    "responsive": true,
-                    "searching": true, // Enable search for API to work
-                    "dom": '<"top">rt<"bottom"ilp><"clear">', // Hide default search bar via DOM layout
-                    "order": [[0, "desc"]] // Default sort
+                $('#employeesTable').DataTable({
+                    paging: false,
+                    searching: false,
+                    info: false,
+                    responsive: true,
+                    order: [] // الاحتفاظ بالترتيب من السيرفر
                 });
 
-                // Trigger local multi-term search on input and server search on Enter
-                $('#customSearchInput').on('keyup input', function (e) {
+                // بحث فوري عند الضغط على Enter في حقل البحث
+                $('#customSearchInput').on('keydown', function (e) {
                     if (e.key === 'Enter') {
-                        window.location.href = '/Employees?searchTerm=' + encodeURIComponent($(this).val().trim());
-                        return;
+                        e.preventDefault();
+                        $(this).closest('form').submit();
                     }
-                    var val = $(this).val().trim();
-                    if (val.indexOf(',') >= 0 || val.indexOf('،') >= 0 || val.indexOf(';') >= 0) {
-                        var parts = val.split(/[,،;\s]+/).filter(Boolean);
-                        if (parts.length > 0) {
-                            var regexPattern = parts.map(function(p) { return $.fn.dataTable.util.escapeRegex(p); }).join('|');
-                            table.search(regexPattern, true, false).draw();
-                            return;
-                        }
-                    }
-                    table.search(val).draw();
                 });
             });
 
@@ -692,5 +785,83 @@
                     Swal.fire('خطأ', 'حدث خطأ غير متوقع في الخادم.', 'error');
                 });
             });
+
+            // ─── Live Dynamic Search (بدون الحاجة للنقر على زر البحث) ───
+            let employeeSearchTimer = null;
+
+            $('#customSearchInput').on('input keyup', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(employeeSearchTimer);
+                    performLiveEmployeeSearch(1);
+                    return;
+                }
+
+                const val = $(this).val();
+                if (val && val.trim().length > 0) {
+                    $('#btnClearSearch').removeClass('d-none');
+                } else {
+                    $('#btnClearSearch').addClass('d-none');
+                }
+
+                clearTimeout(employeeSearchTimer);
+                $('#employeeSearchIcon').removeClass('fa-search').addClass('fa-spinner fa-spin');
+
+                employeeSearchTimer = setTimeout(() => {
+                    performLiveEmployeeSearch(1);
+                }, 350);
+            });
+
+            // تفعيل البحث والترقيم بالـ AJAX داخل الجدول
+            $(document).on('click', '#employeesTableCard .pagination a.page-link', function(e) {
+                e.preventDefault();
+                const href = $(this).attr('href');
+                if (!href || $(this).parent().hasClass('disabled') || $(this).parent().hasClass('active')) return;
+                
+                const match = href.match(/[?&]page=(\d+)/);
+                const targetPage = match ? parseInt(match[1]) : 1;
+                performLiveEmployeeSearch(targetPage);
+            });
+        });
+
+        function clearEmployeeSearch() {
+            $('#customSearchInput').val('');
+            $('#btnClearSearch').addClass('d-none');
+            performLiveEmployeeSearch(1);
+        }
+
+        function changePageSize(newSize) {
+            $('#employeePageSize').val(newSize);
+            performLiveEmployeeSearch(1);
+        }
+
+        function performLiveEmployeeSearch(targetPage) {
+            targetPage = targetPage || 1;
+            const searchTerm = $('#customSearchInput').val() || '';
+            const branchId = $('#employeeBranchSelect').val() || '';
+            const pageSize = $('#pageSizeSelect').val() || $('#employeePageSize').val() || 50;
+
+            $('#employeesTableCard').css('opacity', '0.4');
+
+            const url = '/Employees/Index?searchTerm=' + encodeURIComponent(searchTerm) + 
+                        '&branchId=' + encodeURIComponent(branchId) + 
+                        '&pageSize=' + pageSize + 
+                        '&page=' + targetPage;
+
+            $.get(url, function(data) {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(data, 'text/html');
+                const newCard = doc.querySelector('#employeesTableCard');
+                if (newCard) {
+                    $('#employeesTableCard').replaceWith(newCard);
+                }
+                $('#employeesTableCard').css('opacity', '1');
+                $('#employeeSearchIcon').removeClass('fa-spinner fa-spin').addClass('fa-search');
+                window.history.replaceState({}, '', url);
+            }).fail(function() {
+                $('#employeesTableCard').css('opacity', '1');
+                $('#employeeSearchIcon').removeClass('fa-spinner fa-spin').addClass('fa-search');
+            });
+        }
     </script>
 }

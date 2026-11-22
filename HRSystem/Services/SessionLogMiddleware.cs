@@ -1,7 +1,10 @@
 using HRSystem.Models;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Concurrent;
 using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace HRSystem.Services
@@ -9,14 +12,18 @@ namespace HRSystem.Services
     public class SessionLogMiddleware
     {
         private readonly RequestDelegate _next;
+        private readonly IServiceScopeFactory _scopeFactory;
+        private static readonly ConcurrentDictionary<string, string> _computerNameCache = new();
 
-        public SessionLogMiddleware(RequestDelegate next)
+        public SessionLogMiddleware(RequestDelegate next, IServiceScopeFactory scopeFactory)
         {
             _next = next;
+            _scopeFactory = scopeFactory;
         }
 
-        public async Task InvokeAsync(HttpContext context, HRContext dbContext)
+        public async Task InvokeAsync(HttpContext context)
         {
+            // Execute the next middleware / controller action immediately
             await _next(context);
 
             // Log only authenticated users to keep the logs extremely clean and relevant
@@ -30,57 +37,73 @@ namespace HRSystem.Services
                     !path.Contains("/getdevicestats") && !path.Contains("/index?") &&
                     !path.Contains("favicon.ico") && !path.Contains("/api/"))
                 {
-                    try
+                    string email = context.User.Identity.Name ?? "Unknown User";
+                    string ipAddress = context.Connection.RemoteIpAddress?.ToString() ?? "Unknown IP";
+                    if (ipAddress == "::1") ipAddress = "127.0.0.1";
+
+                    string userAgent = request.Headers["User-Agent"].ToString();
+                    string deviceDetails = ParseUserAgent(userAgent);
+                    string actionAccessed = $"{request.Method} {request.Path}";
+
+                    // Execute logging asynchronously in background so HTTP response and multiple tabs are NEVER blocked!
+                    _ = Task.Run(async () =>
                     {
-                        string email = context.User.Identity.Name;
-                        string ipAddress = context.Connection.RemoteIpAddress?.ToString();
-                        
-                        // Normalize localhost loopback address
-                        if (ipAddress == "::1") ipAddress = "127.0.0.1";
-
-                        // Get PC/Computer Name using Reverse DNS asynchronously
-                        string computerName = "Unknown";
-                        if (!string.IsNullOrEmpty(ipAddress) && ipAddress != "127.0.0.1")
+                        try
                         {
-                            try
+                            string computerName = "Unknown";
+                            if (!string.IsNullOrEmpty(ipAddress) && ipAddress != "127.0.0.1")
                             {
-                                // We perform this network resolution safely to get the actual PC hostname on the network
-                                var hostEntry = await Dns.GetHostEntryAsync(ipAddress);
-                                computerName = hostEntry.HostName;
+                                if (_computerNameCache.TryGetValue(ipAddress, out var cachedName))
+                                {
+                                    computerName = cachedName;
+                                }
+                                else
+                                {
+                                    try
+                                    {
+                                        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
+                                        var dnsTask = Dns.GetHostEntryAsync(ipAddress);
+                                        if (await Task.WhenAny(dnsTask, Task.Delay(400, cts.Token)) == dnsTask)
+                                        {
+                                            computerName = (await dnsTask).HostName;
+                                        }
+                                        else
+                                        {
+                                            computerName = "Local PC";
+                                        }
+                                    }
+                                    catch
+                                    {
+                                        computerName = "Local PC";
+                                    }
+                                    _computerNameCache[ipAddress] = computerName;
+                                }
                             }
-                            catch
+                            else if (ipAddress == "127.0.0.1")
                             {
-                                computerName = "Offline / Private PC";
+                                computerName = "Localhost Server";
                             }
+
+                            using var scope = _scopeFactory.CreateScope();
+                            var dbContext = scope.ServiceProvider.GetRequiredService<HRContext>();
+
+                            dbContext.UserSessionLogs.Add(new UserSessionLog
+                            {
+                                Email = email,
+                                IpAddress = ipAddress,
+                                ComputerName = computerName,
+                                DeviceDetails = deviceDetails,
+                                AccessTime = DateTime.Now,
+                                ActionAccessed = actionAccessed
+                            });
+
+                            await dbContext.SaveChangesAsync();
                         }
-                        else if (ipAddress == "127.0.0.1")
+                        catch
                         {
-                            computerName = "Localhost Server";
+                            // Catch all to make sure logging never disrupts the main web application workflow
                         }
-
-                        // Extract clean OS & Browser details from User-Agent
-                        string userAgent = request.Headers["User-Agent"].ToString();
-                        string deviceDetails = ParseUserAgent(userAgent);
-
-                        string actionAccessed = $"{request.Method} {request.Path}";
-
-                        // Save the audit log to the database
-                        dbContext.UserSessionLogs.Add(new UserSessionLog
-                        {
-                            Email = email ?? "Unknown User",
-                            IpAddress = ipAddress ?? "Unknown IP",
-                            ComputerName = computerName ?? "Unknown Host",
-                            DeviceDetails = deviceDetails ?? "Unknown Device",
-                            AccessTime = DateTime.Now,
-                            ActionAccessed = actionAccessed ?? "Unknown Action"
-                        });
-
-                        await dbContext.SaveChangesAsync();
-                    }
-                    catch
-                    {
-                        // Catch all to make sure logging never disrupts the main web application workflow
-                    }
+                    });
                 }
             }
         }

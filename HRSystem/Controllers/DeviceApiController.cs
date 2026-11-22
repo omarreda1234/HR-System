@@ -47,14 +47,33 @@ namespace HRSystem.Controllers
                 if (device.Connect_Net(deviceRecord.Ipaddress, port))
                 {
                     int newLogsCount = 0;
+                    // مزامنة وقت الجهاز تلقائياً
+                    try { device.SetDeviceTime(1); } catch { }
+
                     device.EnableDevice(1, false);
                     if (device.ReadGeneralLogData(1))
                     {
                         string enrollNumber = "";
                         int verifyMode = 0, inOutMode = 0, year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, workCode = 0;
 
-                        var lastSync = deviceRecord.LastSyncTime ?? new DateTime(1900, 1, 1);
-                        var fetchStart = lastSync > new DateTime(1900, 1, 1) ? lastSync.AddDays(-1) : lastSync;
+                        var maxValidDate = DateTime.Now.AddDays(1);
+                        var lastDbPunch = await _context.Attendances
+                            .Where(a => a.DeviceId == request.DeviceId && a.CheckTime <= maxValidDate)
+                            .MaxAsync(a => (DateTime?)a.CheckTime);
+
+                        DateTime fetchStart;
+                        if (lastDbPunch.HasValue)
+                        {
+                            fetchStart = lastDbPunch.Value.AddDays(-3);
+                        }
+                        else if (deviceRecord.LastSyncTime.HasValue && deviceRecord.LastSyncTime.Value <= maxValidDate)
+                        {
+                            fetchStart = deviceRecord.LastSyncTime.Value.AddDays(-7);
+                        }
+                        else
+                        {
+                            fetchStart = new DateTime(1900, 1, 1);
+                        }
                         
                         var employees = await _context.Employees.AsNoTracking().Select(e => e.No).ToListAsync();
                         var employeeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
