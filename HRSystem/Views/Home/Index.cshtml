@@ -1034,10 +1034,7 @@
             }
 
             $.get(targetUrl, function(html) {
-                if (html && (html.includes('id="loginForm"') || html.includes('name="RememberMe"'))) {
-                    window.location.href = '/Account/Login?ReturnUrl=' + encodeURIComponent(window.location.pathname + window.location.search);
-                    return;
-                }
+                if (!html) return;
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(html, 'text/html');
                 
@@ -1045,6 +1042,10 @@
                 const newDashboardContent = doc.querySelector('#dashboardContent');
                 if (newDashboardContent) {
                     $('#dashboardContent').html(newDashboardContent.innerHTML);
+                } else if (doc.querySelector('input[type="password"]')) {
+                    // Session truly expired and login form was returned
+                    window.location.href = '/Account/Login?ReturnUrl=' + encodeURIComponent(window.location.pathname + window.location.search);
+                    return;
                 }
                 
                 // Update calculate button if needed
