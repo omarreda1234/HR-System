@@ -114,7 +114,7 @@
                 <label class="form-label fw-bold text-dark mb-2">
                     <i class="fas fa-building text-primary me-1"></i> اختر الفرع:
                 </label>
-                <select id="branchSelect" class="form-select form-select-lg shadow-sm">
+                <select id="branchSelect" class="form-select form-select-lg shadow-sm searchable-select" data-placeholder="-- اختر الفرع (اختياري) --">
                     <option value="">-- اختر الفرع --</option>
                     @if (ViewBag.Branches != null)
                     {
@@ -127,10 +127,9 @@
             </div>
             <div class="col-md-5">
                 <label class="form-label fw-bold text-dark mb-2">
-                    <i class="fas fa-hdd text-info me-1"></i> أو اختر جهاز البصمة مباشرة:
+                    <i class="fas fa-hdd text-info me-1"></i> أو اختر جهاز البصمة مباشرة (يدعم البحث وتحديد أجهزة متعددة):
                 </label>
-                <select id="deviceSelect" class="form-select form-select-lg shadow-sm">
-                    <option value="">-- اختر الجهاز --</option>
+                <select id="deviceSelect" class="form-select form-select-lg shadow-sm searchable-select" multiple="multiple" data-placeholder="ابحث واختر جهاز أو عدة أجهزة بصمة...">
                     @if (ViewBag.Devices != null)
                     {
                         foreach (var d in ViewBag.Devices)
@@ -284,17 +283,33 @@
         // Global function: Fetch Device Names
         window.fetchDeviceNames = function() {
             let branchId = $('#branchSelect').val();
-            let deviceId = $('#deviceSelect').val();
+            let devVals = $('#deviceSelect').val();
+            let deviceId = null;
+            let deviceIds = '';
 
-            if (!branchId && !deviceId) {
+            if (Array.isArray(devVals) && devVals.length > 0) {
+                if (devVals.length === 1) {
+                    deviceId = devVals[0];
+                } else {
+                    deviceIds = devVals.join(',');
+                }
+            } else if (typeof devVals === 'string' && devVals) {
+                deviceId = devVals;
+            }
+
+            if (!branchId && !deviceId && !deviceIds) {
                 Swal.fire('تنبيه', 'يرجى اختيار الفرع أو جهاز البصمة أولاً.', 'warning');
                 return;
             }
 
-            lastLoadedDeviceId = deviceId;
+            lastLoadedDeviceId = deviceId || (deviceIds ? deviceIds.split(',')[0] : null);
             lastLoadedBranchId = branchId;
-            lastLoadedDeviceName = $('#deviceSelect option:selected').text();
-            if (!lastLoadedDeviceName || lastLoadedDeviceName.includes('-- اختر')) {
+            
+            if (deviceIds) {
+                lastLoadedDeviceName = 'أجهزة متعددة (' + (devVals.length) + ' أجهزة)';
+            } else if (deviceId) {
+                lastLoadedDeviceName = $('#deviceSelect option:selected').text();
+            } else {
                 lastLoadedDeviceName = $('#branchSelect option:selected').text();
             }
 
@@ -312,7 +327,7 @@
                 </tr>
             `);
 
-            $.get('/Fingerprint/GetBranchDeviceUsers', { branchId: branchId, deviceId: deviceId }, function(res) {
+            $.get('/Fingerprint/GetBranchDeviceUsers', { branchId: branchId, deviceId: deviceId, deviceIds: deviceIds }, function(res) {
                 if (res.success) {
                     $('#deviceStatusBanner').removeClass('d-none');
                     $('#bannerDeviceName').text(res.deviceName);
@@ -724,22 +739,18 @@
                 window.saveSingleName();
             });
 
-            // Device filter by branch
+            // Device filter by branch with Select2 support
             $('#branchSelect').on('change', function() {
                 let selectedBranch = $(this).val();
-                if (selectedBranch) {
-                    $('#deviceSelect option').each(function() {
-                        let devBranch = $(this).data('branch-id');
-                        if (!devBranch || devBranch == selectedBranch) {
-                            $(this).show();
-                        } else {
-                            $(this).hide();
-                        }
-                    });
-                    $('#deviceSelect').val('');
-                } else {
-                    $('#deviceSelect option').show();
-                }
+                $('#deviceSelect option').each(function() {
+                    let devBranch = $(this).data('branch-id');
+                    if (!selectedBranch || !devBranch || devBranch == selectedBranch) {
+                        $(this).prop('disabled', false);
+                    } else {
+                        $(this).prop('disabled', true);
+                    }
+                });
+                $('#deviceSelect').val(null).trigger('change');
             });
 
             // Real-time Search connected to DataTable

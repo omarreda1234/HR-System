@@ -10,11 +10,16 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
     
-    <!-- Bootstrap 5 RTL CDN + Local Fallback -->
+    <!-- Bootstrap 5 RTL CDN + FontAwesome + SweetAlert2 + Animate.css -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+    
+    <!-- Select2 RTL & Bootstrap 5 theme -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.rtl.min.css" />
+    
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     
     <style>
@@ -37,7 +42,7 @@
         body {
             background-color: var(--body-bg);
             color: #4a5568;
-            padding-top: 85px;
+            padding-top: 114px !important;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
@@ -45,18 +50,19 @@
 
         /* Modern Glass Navbar */
         .navbar-premium {
-            background: rgba(255, 255, 255, 0.95);
+            background: rgba(255, 255, 255, 0.98);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
-            border-bottom: 1px solid rgba(226, 232, 240, 0.8);
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+            border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
             transition: all 0.3s ease;
             z-index: 1040;
+            height: 60px;
         }
 
         .navbar-brand {
             font-weight: 800;
-            font-size: 1.4rem;
+            font-size: 1.35rem;
             color: #2b6cb0 !important;
             display: flex;
             align-items: center;
@@ -65,7 +71,7 @@
 
         .navbar-brand i {
             color: #4e73df;
-            font-size: 1.6rem;
+            font-size: 1.5rem;
         }
 
         .nav-item {
@@ -76,12 +82,13 @@
             font-weight: 700;
             font-size: 0.92rem;
             color: #4a5568 !important;
-            padding: 0.6rem 0.9rem !important;
-            border-radius: 10px;
+            padding: 0.5rem 0.85rem !important;
+            border-radius: 8px;
             transition: all 0.2s ease;
             display: flex;
             align-items: center;
             gap: 6px;
+            cursor: pointer;
         }
 
         .nav-link i {
@@ -99,25 +106,162 @@
             color: #4e73df;
         }
 
-        .nav-new-tab-btn {
-            opacity: 0.35;
-            font-size: 0.72rem;
-            color: #64748b;
-            padding: 3px 5px;
-            margin-right: -4px;
-            margin-left: 2px;
-            border-radius: 4px;
-            text-decoration: none;
-            transition: all 0.2s ease;
-            display: inline-flex;
-            align-items: center;
+        /* In-App Multi-Tab Bar Container (Matches user reference UI) */
+        .app-tabs-container {
+            position: fixed;
+            top: 60px;
+            left: 0;
+            right: 0;
+            height: 44px;
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            z-index: 1030;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+            display: flex;
+            align-items: flex-end;
         }
 
-        .nav-new-tab-btn:hover {
-            opacity: 1;
-            color: #4e73df;
-            background: rgba(78, 115, 223, 0.12);
-            transform: scale(1.15);
+        .app-tabs-scroll-wrapper {
+            overflow-x: auto;
+            overflow-y: hidden;
+            white-space: nowrap;
+            width: 100%;
+            scrollbar-width: thin;
+        }
+
+        .app-tabs-scroll-wrapper::-webkit-scrollbar {
+            height: 3px;
+        }
+        .app-tabs-scroll-wrapper::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        .app-tabs-list {
+            display: flex;
+            align-items: flex-end;
+            gap: 4px;
+            height: 38px;
+            padding: 0 4px;
+        }
+
+        /* Individual Tab Pill */
+        .app-tab {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 35px;
+            padding: 0 14px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-bottom: 1px solid #e2e8f0;
+            border-radius: 8px 8px 0 0;
+            color: #475569;
+            font-size: 0.86rem;
+            font-weight: 600;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.15s ease-in-out;
+            position: relative;
+            max-width: 250px;
+        }
+
+        .app-tab:hover {
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        /* Active Tab Pill - Matching user reference image (Wave Results & Certificates) */
+        .app-tab.active {
+            background: #e8f5e9 !important; /* Soft mint green */
+            border-color: #a7f3d0 !important;
+            border-bottom: 3px solid #059669 !important; /* Solid dark green bottom line */
+            color: #065f46 !important; /* Dark green text */
+            font-weight: 700 !important;
+            box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.03);
+        }
+
+        .app-tab .tab-icon {
+            font-size: 0.9rem;
+            margin-left: 7px; /* RTL space */
+            color: #64748b;
+            transition: color 0.15s;
+        }
+
+        .app-tab.active .tab-icon {
+            color: #059669 !important;
+        }
+
+        .app-tab .tab-title {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Reload button inside tab */
+        .app-tab .tab-reload-btn {
+            background: none;
+            border: none;
+            padding: 2px 4px;
+            margin-right: 6px;
+            border-radius: 4px;
+            color: #94a3b8;
+            font-size: 0.74rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .app-tab .tab-reload-btn:hover {
+            color: #059669;
+            background: rgba(5, 150, 105, 0.12);
+            transform: rotate(90deg);
+        }
+
+        /* Close button inside tab */
+        .app-tab .tab-close-btn {
+            background: none;
+            border: none;
+            padding: 2px 4px;
+            margin-right: 2px;
+            border-radius: 4px;
+            color: #94a3b8;
+            font-size: 0.74rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .app-tab .tab-close-btn:hover {
+            color: #dc2626;
+            background: rgba(220, 38, 38, 0.12);
+        }
+
+        /* When page is inside iframe: hide header, tabs, footer */
+        html.in-iframe body {
+            padding-top: 10px !important;
+            background: #f4f6fb !important;
+        }
+        html.in-iframe header,
+        html.in-iframe .app-tabs-container,
+        html.in-iframe footer {
+            display: none !important;
+        }
+
+        /* Iframes container */
+        .app-tab-frame {
+            width: 100%;
+            height: calc(100vh - 114px);
+            border: none;
+            display: none;
+            background: #f4f6fb;
+        }
+        .app-tab-frame.active {
+            display: block;
         }
 
         /* Dropdown Styling */
@@ -172,6 +316,84 @@
             margin-top: auto;
         }
 
+        /* Select2 Premium RTL Overrides */
+        .select2-container--bootstrap-5.select2-container--rtl .select2-selection {
+            border-radius: 10px !important;
+            font-family: 'Cairo', sans-serif !important;
+            border-color: #cbd5e1 !important;
+            min-height: 42px !important;
+        }
+        .select2-container--bootstrap-5.select2-container--rtl .select2-selection--multiple .select2-selection__rendered {
+            padding: 4px 8px !important;
+            gap: 4px;
+            display: flex;
+            flex-wrap: wrap;
+        }
+        .select2-container--bootstrap-5.select2-container--rtl .select2-selection--multiple .select2-selection__rendered .select2-selection__choice {
+            font-size: 0.85rem !important;
+            padding: 3px 8px !important;
+            background: #eff6ff !important;
+            border: 1px solid #bfdbfe !important;
+            color: #1e40af !important;
+            border-radius: 6px !important;
+            font-weight: 600 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+        }
+        .select2-container--bootstrap-5.select2-container--rtl .select2-selection--multiple .select2-selection__choice .select2-selection__choice__remove {
+            margin-left: 6px !important;
+            margin-right: 0 !important;
+            color: #3b82f6 !important;
+        }
+        .select2-container--bootstrap-5.select2-container--rtl .select2-selection--multiple .select2-selection__choice .select2-selection__choice__remove:hover {
+            color: #ef4444 !important;
+        }
+        .select2-container--bootstrap-5 .select2-dropdown {
+            border-radius: 12px !important;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1) !important;
+            border: 1px solid #e2e8f0 !important;
+            font-family: 'Cairo', sans-serif !important;
+            overflow: hidden !important;
+            z-index: 1070 !important;
+        }
+        .select2-container--bootstrap-5 .select2-search__field {
+            border-radius: 8px !important;
+            font-size: 0.88rem !important;
+            font-family: 'Cairo', sans-serif !important;
+        }
+        .select2-results__option {
+            font-size: 0.88rem !important;
+            font-weight: 600 !important;
+            padding: 8px 12px !important;
+        }
+
+        /* Toast Alert Styling */
+        .hr-toast-popup {
+            border-radius: 14px !important;
+            border: 1px solid #e2e8f0 !important;
+            box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.12), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+            padding: 0.85rem 1.25rem !important;
+            font-family: 'Cairo', sans-serif !important;
+            min-width: 320px !important;
+            max-width: 500px !important;
+        }
+        .hr-toast-title {
+            font-family: 'Cairo', sans-serif !important;
+            font-weight: 700 !important;
+            font-size: 0.95rem !important;
+            margin-bottom: 3px !important;
+        }
+        .hr-toast-body {
+            font-family: 'Cairo', sans-serif !important;
+            font-size: 0.84rem !important;
+            color: #475569 !important;
+            line-height: 1.45 !important;
+            margin: 0 !important;
+        }
+        .hr-toast-progress {
+            height: 3px !important;
+        }
+
         /* Scrollbar */
         ::-webkit-scrollbar { width: 8px; height: 8px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; }
@@ -183,7 +405,7 @@
     <header>
         <nav class="navbar navbar-expand-xl navbar-premium fixed-top py-2">
             <div class="container-fluid px-lg-4">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">
+                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index" data-tab-id="home" data-tab-title="البصمات" data-tab-icon="fas fa-fingerprint">
                     <i class="fas fa-fingerprint me-2"></i> <span>HR SYSTEM</span>
                 </a>
                 
@@ -193,52 +415,34 @@
                 
                 <div class="collapse navbar-collapse" id="mainNavbar">
                     <ul class="navbar-nav me-auto mb-2 mb-xl-0">
-                        <li class="nav-item d-flex align-items-center">
-                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index">
+                        <li class="nav-item">
+                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index" data-tab-id="home" data-tab-title="البصمات" data-tab-icon="fas fa-fingerprint">
                                 <i class="fas fa-fingerprint"></i> <span>البصمات</span>
                             </a>
-                            <a href="@Url.Action("Index", "Home")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة البصمات في تبويب جديد مستقل">
-                                <i class="fas fa-arrow-up-right-from-square"></i>
-                            </a>
                         </li>
-                        <li class="nav-item d-flex align-items-center">
-                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Employees" ? "active" : "")" asp-controller="Employees" asp-action="Index">
+                        <li class="nav-item">
+                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Employees" ? "active" : "")" asp-controller="Employees" asp-action="Index" data-tab-id="employees" data-tab-title="الموظفين" data-tab-icon="fas fa-users">
                                 <i class="fas fa-users"></i> <span>الموظفين</span>
                             </a>
-                            <a href="@Url.Action("Index", "Employees")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة الموظفين في تبويب جديد مستقل">
-                                <i class="fas fa-arrow-up-right-from-square"></i>
-                            </a>
                         </li>
-                        <li class="nav-item d-flex align-items-center">
-                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Branches" && ViewContext.RouteData.Values["Action"]?.ToString() == "Index" ? "active" : "")" asp-controller="Branches" asp-action="Index">
+                        <li class="nav-item">
+                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Branches" && ViewContext.RouteData.Values["Action"]?.ToString() == "Index" ? "active" : "")" asp-controller="Branches" asp-action="Index" data-tab-id="branches" data-tab-title="الفروع" data-tab-icon="fas fa-store-alt">
                                 <i class="fas fa-store-alt"></i> <span>الفروع</span>
                             </a>
-                            <a href="@Url.Action("Index", "Branches")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة الفروع في تبويب جديد مستقل">
-                                <i class="fas fa-arrow-up-right-from-square"></i>
-                            </a>
                         </li>
-                        <li class="nav-item d-flex align-items-center">
-                            <a class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "FingerDevices" ? "active" : "")" asp-controller="Branches" asp-action="FingerDevices">
+                        <li class="nav-item">
+                            <a class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "FingerDevices" ? "active" : "")" asp-controller="Branches" asp-action="FingerDevices" data-tab-id="fingerdevices" data-tab-title="أجهزة البصمة" data-tab-icon="fas fa-hdd">
                                 <i class="fas fa-hdd"></i> <span>أجهزة البصمة</span>
                             </a>
-                            <a href="@Url.Action("FingerDevices", "Branches")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة أجهزة البصمة في تبويب جديد مستقل">
-                                <i class="fas fa-arrow-up-right-from-square"></i>
-                            </a>
                         </li>
-                        <li class="nav-item d-flex align-items-center">
-                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ZkSync" ? "active" : "")" asp-controller="ZkSync" asp-action="Index">
+                        <li class="nav-item">
+                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ZkSync" ? "active" : "")" asp-controller="ZkSync" asp-action="Index" data-tab-id="zksync" data-tab-title="ربط ZKTeco" data-tab-icon="fas fa-desktop">
                                 <i class="fas fa-desktop"></i> <span>ربط ZKTeco</span>
                             </a>
-                            <a href="@Url.Action("Index", "ZkSync")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة ربط ZKTeco في تبويب جديد مستقل">
-                                <i class="fas fa-arrow-up-right-from-square"></i>
-                            </a>
                         </li>
-                        <li class="nav-item d-flex align-items-center">
-                            <a class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "ManageNames" ? "active" : "")" asp-controller="Fingerprint" asp-action="ManageNames">
+                        <li class="nav-item">
+                            <a class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "ManageNames" ? "active" : "")" asp-controller="Fingerprint" asp-action="ManageNames" data-tab-id="managenames" data-tab-title="أسماء البصمة" data-tab-icon="fas fa-id-card-clip">
                                 <i class="fas fa-id-card-clip"></i> <span>أسماء البصمة</span>
-                            </a>
-                            <a href="@Url.Action("ManageNames", "Fingerprint")" target="_blank" class="nav-new-tab-btn" title="فتح صفحة أسماء البصمة في تبويب جديد مستقل">
-                                <i class="fas fa-arrow-up-right-from-square"></i>
                             </a>
                         </li>
                     </ul>
@@ -285,12 +489,28 @@
                 </div>
             </div>
         </nav>
+
+        <!-- In-App Multi-Tab Bar (Matches user's reference UI) -->
+        <div id="appTabsContainer" class="app-tabs-container">
+            <div class="container-fluid px-lg-4">
+                <div class="app-tabs-scroll-wrapper" id="appTabsWrapper">
+                    <div class="app-tabs-list" id="appTabsList">
+                        <!-- Dynamic Tab Pills inserted here -->
+                    </div>
+                </div>
+            </div>
+        </div>
     </header>
 
-    <div class="container-fluid px-lg-4">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
+    <div id="appTabContentWrapper" class="app-tab-content-wrapper">
+        <div id="tab-pane-main" class="app-tab-pane">
+            <div class="container-fluid px-lg-4">
+                <main role="main" class="pb-3">
+                    @RenderBody()
+                </main>
+            </div>
+        </div>
+        <div id="appTabIframes"></div>
     </div>
 
     @await RenderSectionAsync("Modals", required: false)
@@ -304,8 +524,349 @@
     <!-- Scripts -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/i18n/ar.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+
+    <script>
+        /* -------------------------------------------------------------
+           1. PROFESSIONAL TOAST ALERTS (SweetAlert2 Toast Mixin & Wrapper)
+        ------------------------------------------------------------- */
+        const Toast = Swal.mixin({
+            toast: true,
+            position: 'top-end',
+            showConfirmButton: false,
+            timer: 4500,
+            timerProgressBar: true,
+            showCloseButton: true,
+            background: '#ffffff',
+            color: '#1e293b',
+            customClass: {
+                popup: 'hr-toast-popup shadow-lg animate__animated animate__fadeInDown',
+                title: 'hr-toast-title',
+                htmlContainer: 'hr-toast-body',
+                timerProgressBar: 'hr-toast-progress'
+            },
+            didOpen: (toast) => {
+                toast.addEventListener('mouseenter', Swal.stopTimer);
+                toast.addEventListener('mouseleave', Swal.resumeTimer);
+            }
+        });
+        window.Toast = Toast;
+        window.showToast = function(icon, message, title) {
+            return Toast.fire({
+                icon: icon || 'info',
+                title: title || (icon === 'success' ? 'تمت العملية بنجاح' : (icon === 'error' ? 'خطأ' : 'تنبيه')),
+                html: typeof message === 'string' ? message.replace(/\n/g, '<br>') : message
+            });
+        };
+
+        // Intercept standard Swal.fire to automatically display sleek Toast alerts
+        const nativeSwalFire = Swal.fire.bind(Swal);
+        Swal.fire = function(...args) {
+            if (args.length === 0) return nativeSwalFire(...args);
+
+            if (typeof args[0] === 'string' && typeof args[1] === 'string') {
+                const title = args[0];
+                const text = args[1];
+                const icon = args[2] || 'info';
+                return Toast.fire({
+                    icon: icon,
+                    title: title,
+                    html: text.replace(/\n/g, '<br>')
+                });
+            }
+
+            if (typeof args[0] === 'string' && args.length === 1) {
+                return Toast.fire({
+                    icon: 'info',
+                    title: args[0]
+                });
+            }
+
+            if (typeof args[0] === 'object' && args[0] !== null) {
+                const opts = args[0];
+                // Keep interactive dialogs (confirmations, inputs, custom modals) as standard modal dialogs
+                if (opts.toast || opts.showCancelButton || opts.input || opts.showDenyButton || opts.isModal || (opts.didOpen && !opts.icon)) {
+                    return nativeSwalFire(...args);
+                }
+
+                const icon = opts.icon || 'info';
+                const title = opts.title || (icon === 'success' ? 'تمت العملية بنجاح' : (icon === 'error' ? 'خطأ' : 'تنبيه'));
+                const text = opts.html || opts.text || '';
+
+                return Toast.fire({
+                    icon: icon,
+                    title: title,
+                    html: typeof text === 'string' ? text.replace(/\n/g, '<br>') : text,
+                    timer: opts.timer || (icon === 'error' ? 5500 : 4500)
+                });
+            }
+
+            return nativeSwalFire(...args);
+        };
+
+        /* -------------------------------------------------------------
+           2. SEARCHABLE & MULTI-SELECT DROPDOWNS (Select2)
+        ------------------------------------------------------------- */
+        window.initSearchableSelects = function(scope) {
+            const $container = scope ? $(scope) : $(document);
+            $container.find('select.searchable-select, select[data-search="true"], select.form-select:not(.no-select2):not(#pageSizeSelect)').each(function() {
+                const $el = $(this);
+                if ($el.hasClass('select2-hidden-accessible')) return;
+
+                const isMulti = $el.prop('multiple');
+                const placeholder = $el.attr('data-placeholder') || $el.find('option[value=""]').first().text() || ($el.attr('placeholder') || 'ابحث واختر...');
+
+                const opts = {
+                    theme: 'bootstrap-5',
+                    dir: 'rtl',
+                    language: 'ar',
+                    placeholder: placeholder,
+                    allowClear: !isMulti,
+                    width: '100%'
+                };
+
+                const modal = $el.closest('.modal');
+                if (modal.length) {
+                    opts.dropdownParent = modal;
+                }
+
+                $el.select2(opts);
+            });
+        };
+
+        /* -------------------------------------------------------------
+           3. IN-APP MULTI-TAB SYSTEM (MDI Tabs Bar)
+        ------------------------------------------------------------- */
+        (function() {
+            if (window.self !== window.top) {
+                document.documentElement.classList.add('in-iframe');
+                $(document).on('click', 'a[data-tab-id]', function(e) {
+                    e.preventDefault();
+                    if (window.top && window.top.openAppTab) {
+                        window.top.openAppTab(
+                            $(this).data('tab-id'),
+                            $(this).data('tab-title'),
+                            $(this).attr('href'),
+                            $(this).data('tab-icon')
+                        );
+                    }
+                });
+                return;
+            }
+
+            const openTabs = {};
+            let activeTabId = null;
+
+            const currentCtrl = '@(ViewContext.RouteData.Values["Controller"]?.ToString() ?? "Home")';
+            const currentAct = '@(ViewContext.RouteData.Values["Action"]?.ToString() ?? "Index")';
+
+            let initialTabId = 'home';
+            let initialTitle = 'البصمات';
+            let initialIcon = 'fas fa-fingerprint';
+            let initialUrl = '/Home/Index';
+
+            if (currentCtrl === 'Employees') {
+                initialTabId = 'employees';
+                initialTitle = 'الموظفين';
+                initialIcon = 'fas fa-users';
+                initialUrl = '/Employees/Index';
+            } else if (currentCtrl === 'Branches' && currentAct === 'FingerDevices') {
+                initialTabId = 'fingerdevices';
+                initialTitle = 'أجهزة البصمة';
+                initialIcon = 'fas fa-hdd';
+                initialUrl = '/Branches/FingerDevices';
+            } else if (currentCtrl === 'Branches') {
+                initialTabId = 'branches';
+                initialTitle = 'الفروع';
+                initialIcon = 'fas fa-store-alt';
+                initialUrl = '/Branches/Index';
+            } else if (currentCtrl === 'ZkSync') {
+                initialTabId = 'zksync';
+                initialTitle = 'ربط ZKTeco';
+                initialIcon = 'fas fa-desktop';
+                initialUrl = '/ZkSync/Index';
+            } else if (currentCtrl === 'Fingerprint' && currentAct === 'ManageNames') {
+                initialTabId = 'managenames';
+                initialTitle = 'أسماء البصمة';
+                initialIcon = 'fas fa-id-card-clip';
+                initialUrl = '/Fingerprint/ManageNames';
+            }
+
+            function createTabPill(id, title, url, icon, closable, isMain) {
+                const list = document.getElementById('appTabsList');
+                if (!list) return;
+
+                const pill = document.createElement('div');
+                pill.className = 'app-tab';
+                pill.id = 'tab-pill-' + id;
+                pill.dataset.tabId = id;
+                pill.onclick = function(e) {
+                    if (!e.target.closest('.tab-reload-btn') && !e.target.closest('.tab-close-btn')) {
+                        window.switchAppTab(id);
+                    }
+                };
+
+                let html = `<i class="${icon} tab-icon"></i><span class="tab-title">${title}</span>`;
+                html += `<button type="button" class="tab-reload-btn" title="تحديث هذه التابة" onclick="window.reloadAppTab('${id}', event)"><i class="fas fa-rotate-right"></i></button>`;
+                if (closable) {
+                    html += `<button type="button" class="tab-close-btn" title="إغلاق التابة" onclick="window.closeAppTab('${id}', event)"><i class="fas fa-xmark"></i></button>`;
+                }
+                pill.innerHTML = html;
+                list.appendChild(pill);
+            }
+
+            function initTabs() {
+                createTabPill(initialTabId, initialTitle, initialUrl, initialIcon, false, true);
+                openTabs[initialTabId] = {
+                    id: initialTabId,
+                    title: initialTitle,
+                    url: initialUrl,
+                    icon: initialIcon,
+                    isMain: true,
+                    pillEl: document.getElementById('tab-pill-' + initialTabId)
+                };
+                activeTabId = initialTabId;
+                updateTabUI(initialTabId);
+            }
+
+            window.openAppTab = function(id, title, url, icon) {
+                if (openTabs[id]) {
+                    window.switchAppTab(id);
+                    return;
+                }
+
+                createTabPill(id, title, url, icon, true, false);
+
+                const iframesContainer = document.getElementById('appTabIframes');
+                const iframe = document.createElement('iframe');
+                iframe.id = 'frame-' + id;
+                iframe.className = 'app-tab-frame';
+                iframe.src = url;
+                iframesContainer.appendChild(iframe);
+
+                openTabs[id] = {
+                    id: id,
+                    title: title,
+                    url: url,
+                    icon: icon,
+                    isMain: false,
+                    frameEl: iframe,
+                    pillEl: document.getElementById('tab-pill-' + id)
+                };
+
+                window.switchAppTab(id);
+            };
+
+            window.switchAppTab = function(id) {
+                if (!openTabs[id]) return;
+                activeTabId = id;
+                updateTabUI(id);
+
+                const mainPane = document.getElementById('tab-pane-main');
+                const iframes = document.querySelectorAll('.app-tab-frame');
+
+                if (openTabs[id].isMain) {
+                    if (mainPane) mainPane.style.display = 'block';
+                    iframes.forEach(f => f.style.display = 'none');
+                    document.body.style.overflow = 'auto';
+                } else {
+                    if (mainPane) mainPane.style.display = 'none';
+                    iframes.forEach(f => {
+                        f.style.display = (f.id === 'frame-' + id) ? 'block' : 'none';
+                    });
+                    document.body.style.overflow = 'hidden';
+                }
+
+                const pill = openTabs[id].pillEl;
+                if (pill) {
+                    pill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                }
+            };
+
+            window.reloadAppTab = function(id, event) {
+                if (event) event.stopPropagation();
+                const tab = openTabs[id];
+                if (!tab) return;
+
+                const pill = tab.pillEl;
+                if (pill) {
+                    const reloadIcon = pill.querySelector('.tab-reload-btn i');
+                    if (reloadIcon) {
+                        reloadIcon.classList.add('fa-spin');
+                        setTimeout(() => reloadIcon.classList.remove('fa-spin'), 800);
+                    }
+                }
+
+                if (tab.isMain) {
+                    window.location.reload();
+                } else if (tab.frameEl && tab.frameEl.contentWindow) {
+                    tab.frameEl.contentWindow.location.reload();
+                }
+            };
+
+            window.closeAppTab = function(id, event) {
+                if (event) event.stopPropagation();
+                const tab = openTabs[id];
+                if (!tab || tab.isMain) return;
+
+                const tabKeys = Object.keys(openTabs);
+                const currentIndex = tabKeys.indexOf(id);
+                let nextTabId = initialTabId;
+                if (id === activeTabId) {
+                    if (currentIndex > 0) {
+                        nextTabId = tabKeys[currentIndex - 1];
+                    } else if (tabKeys.length > 1) {
+                        nextTabId = tabKeys[1];
+                    }
+                }
+
+                if (tab.pillEl) tab.pillEl.remove();
+                if (tab.frameEl) tab.frameEl.remove();
+                delete openTabs[id];
+
+                if (id === activeTabId) {
+                    window.switchAppTab(nextTabId);
+                }
+            };
+
+            function updateTabUI(id) {
+                document.querySelectorAll('.app-tab').forEach(p => p.classList.remove('active'));
+                const pill = document.getElementById('tab-pill-' + id);
+                if (pill) pill.classList.add('active');
+
+                document.querySelectorAll('.navbar-nav .nav-link').forEach(link => {
+                    if (link.dataset.tabId === id) {
+                        link.classList.add('active');
+                    } else {
+                        link.classList.remove('active');
+                    }
+                });
+            }
+
+            $(document).ready(function() {
+                initTabs();
+
+                $(document).on('click', '.navbar-nav .nav-link[data-tab-id]', function(e) {
+                    e.preventDefault();
+                    const tabId = $(this).data('tab-id');
+                    const title = $(this).data('tab-title');
+                    const url = $(this).attr('href');
+                    const icon = $(this).data('tab-icon');
+                    window.openAppTab(tabId, title, url, icon);
+                });
+
+                window.initSearchableSelects();
+
+                $(document).on('shown.bs.modal', function(e) {
+                    window.initSearchableSelects(e.target);
+                });
+            });
+        })();
+    </script>
+
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

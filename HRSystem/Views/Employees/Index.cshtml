@@ -812,6 +812,11 @@
                 }, 350);
             });
 
+            // تفعيل البحث الفوري عند تغيير الفرع من الـ Select2
+            $('#employeeBranchSelect').on('select2:select select2:clear change', function() {
+                performLiveEmployeeSearch(1);
+            });
+
             // تفعيل البحث والترقيم بالـ AJAX داخل الجدول
             $(document).on('click', '#employeesTableCard .pagination a.page-link', function(e) {
                 e.preventDefault();

@@ -514,71 +514,123 @@ namespace HRSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetBranchDeviceUsers(int? branchId, int? deviceId)
+        public async Task<IActionResult> GetBranchDeviceUsers(int? branchId, int? deviceId, string? deviceIds)
         {
             try
             {
-                FingerDevice device = null;
-                if (deviceId.HasValue && deviceId.Value > 0)
+                List<int> devIdList = new List<int>();
+                if (!string.IsNullOrWhiteSpace(deviceIds))
                 {
-                    device = await _context.FingerDevices.FirstOrDefaultAsync(d => d.DeviceId == deviceId.Value && d.IsActive == true);
+                    devIdList = deviceIds.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                                         .Select(s => int.TryParse(s.Trim(), out int id) ? id : 0)
+                                         .Where(id => id > 0)
+                                         .Distinct()
+                                         .ToList();
+                }
+                else if (deviceId.HasValue && deviceId.Value > 0)
+                {
+                    devIdList.Add(deviceId.Value);
+                }
+
+                List<FingerDevice> targetDevices = new List<FingerDevice>();
+                if (devIdList.Any())
+                {
+                    targetDevices = await _context.FingerDevices
+                        .Where(d => devIdList.Contains(d.DeviceId) && d.IsActive == true)
+                        .ToListAsync();
                 }
                 else if (branchId.HasValue && branchId.Value > 0)
                 {
-                    device = await _context.FingerDevices.FirstOrDefaultAsync(d => d.BranchId == branchId.Value && d.IsActive == true);
+                    targetDevices = await _context.FingerDevices
+                        .Where(d => d.BranchId == branchId.Value && d.IsActive == true)
+                        .ToListAsync();
                 }
                 else
                 {
-                    device = await _context.FingerDevices.FirstOrDefaultAsync(d => d.IsActive == true);
+                    var dev = await _context.FingerDevices.FirstOrDefaultAsync(d => d.IsActive == true);
+                    if (dev != null) targetDevices.Add(dev);
                 }
 
-                if (device == null || string.IsNullOrEmpty(device.Ipaddress))
+                if (!targetDevices.Any())
                 {
-                    return Json(new { success = false, message = "لم يتم العثور على جهاز بصمة نشط للفرع المحدد." });
+                    return Json(new { success = false, message = "لم يتم العثور على أجهزة بصمة نشطة للمحدد." });
                 }
 
-                int port = device.Port ?? 4370;
-                CZKEM zk = new CZKEM();
-                if (zk.Connect_Net(device.Ipaddress, port))
+                var allUsers = new List<object>();
+                var connectedDevices = new List<string>();
+                var failedDevices = new List<string>();
+
+                foreach (var device in targetDevices)
                 {
-                    zk.EnableDevice(1, false);
-                    zk.ReadAllUserID(1);
+                    if (string.IsNullOrEmpty(device.Ipaddress)) continue;
+                    int port = device.Port ?? 4370;
 
-                    string enrollNumber = "";
-                    string name = "";
-                    string password = "";
-                    int privilege = 0;
-                    bool enabled = false;
-
-                    var userList = new List<object>();
-
-                    while (zk.SSR_GetAllUserInfo(1, out enrollNumber, out name, out password, out privilege, out enabled))
+                    try
                     {
-                        string decodedName = HRSystem.Services.ZKTecoHelper.DecodeFromZKTeco(name);
+                        CZKEM zk = new CZKEM();
+                        if (zk.Connect_Net(device.Ipaddress, port))
+                        {
+                            zk.EnableDevice(1, false);
+                            zk.ReadAllUserID(1);
 
-                        userList.Add(new {
-                            enrollNumber = enrollNumber,
-                            nameOnDevice = decodedName,
-                            privilege = privilege == 3 ? "مدير الجهاز" : "عادي",
-                            enabled = enabled
-                        });
+                            string enrollNumber = "";
+                            string name = "";
+                            string password = "";
+                            int privilege = 0;
+                            bool enabled = false;
+
+                            while (zk.SSR_GetAllUserInfo(1, out enrollNumber, out name, out password, out privilege, out enabled))
+                            {
+                                string decodedName = HRSystem.Services.ZKTecoHelper.DecodeFromZKTeco(name);
+
+                                allUsers.Add(new {
+                                    enrollNumber = enrollNumber,
+                                    nameOnDevice = decodedName,
+                                    privilege = privilege == 3 ? "مدير الجهاز" : "عادي",
+                                    enabled = enabled,
+                                    deviceName = device.DeviceName,
+                                    deviceId = device.DeviceId
+                                });
+                            }
+
+                            zk.EnableDevice(1, true);
+                            zk.Disconnect();
+                            connectedDevices.Add(device.DeviceName);
+                        }
+                        else
+                        {
+                            failedDevices.Add($"{device.DeviceName} ({device.Ipaddress})");
+                        }
                     }
+                    catch (Exception dex)
+                    {
+                        failedDevices.Add($"{device.DeviceName}: {dex.Message}");
+                    }
+                }
 
-                    zk.EnableDevice(1, true);
-                    zk.Disconnect();
-
-                    return Json(new {
-                        success = true,
-                        deviceName = device.DeviceName,
-                        ipAddress = device.Ipaddress,
-                        totalUsers = userList.Count,
-                        users = userList
+                if (!connectedDevices.Any())
+                {
+                    return Json(new { 
+                        success = false, 
+                        message = $"تعذر الاتصال بأجهزة البصمة: {string.Join("، ", failedDevices)}" 
                     });
                 }
-                else
-                {
-                    return Json(new { success = false, message = $"تعذر الاتصال بجهاز البصمة: {device.DeviceName} ({device.Ipaddress})" });
-                }
+
+                string summaryName = connectedDevices.Count == 1 
+                    ? connectedDevices[0] 
+                    : $"{string.Join(" + ", connectedDevices)} (أجهزة متعددة)";
+                string summaryIp = targetDevices.Count == 1 
+                    ? targetDevices[0].Ipaddress 
+                    : $"تم الاتصال بـ {connectedDevices.Count} جهاز بنجاح";
+
+                return Json(new {
+                    success = true,
+                    deviceName = summaryName,
+                    ipAddress = summaryIp,
+                    totalUsers = allUsers.Count,
+                    users = allUsers,
+                    failedDevices = failedDevices
+                });
             }
             catch (Exception ex)
             {
