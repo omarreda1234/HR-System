@@ -415,7 +415,7 @@
                     <tbody>
                         @foreach (var item in Model)
                         {
-                            <tr>
+                            <tr data-emp-code="@item.EmployeeNo" data-emp-name="@item.SearchName">
                                 <td class="ps-4">
                                     <div class="d-flex align-items-center">
                                         <div class="avatar-sm me-3 bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
@@ -598,7 +598,7 @@
     <script>
         var Toast = window.Toast || { fire: function() { return Promise.resolve(); } };
 
-        // ─── 1. Instant Local Filter (Vanilla JS - 0ms delay, Zero external dependencies) ───
+        // ─── 1. Instant Local Filter (Vanilla JS - 0ms delay, Exact Code / Smart Name matching) ───
         window.instantLocalFilter = function(query) {
             query = (query || '').trim().toLowerCase();
             var rows = document.querySelectorAll('.table-premium tbody tr');
@@ -609,18 +609,55 @@
                 }
                 return;
             }
-            var tokens = query.split(/[\s,]+/).filter(function(t) { return t.length > 0; });
+
+            var tokens = query.split(/[\s,،;]+/).map(function(t) { return t.trim(); }).filter(function(t) { return t.length > 0; });
+            if (tokens.length === 0) {
+                for (var i = 0; i < rows.length; i++) {
+                    rows[i].style.display = '';
+                }
+                return;
+            }
+
             for (var i = 0; i < rows.length; i++) {
-                if (rows[i].classList.contains('empty-state-row')) continue;
-                var text = (rows[i].textContent || rows[i].innerText || '').toLowerCase();
-                var matches = false;
+                var row = rows[i];
+                if (row.classList.contains('empty-state-row')) continue;
+
+                var rowEmpCode = (row.getAttribute('data-emp-code') || '').trim();
+                var rowEmpName = (row.getAttribute('data-emp-name') || '').trim().toLowerCase();
+
+                if (!rowEmpCode) {
+                    var codeMatch = (row.textContent || '').match(/كود:\s*([^\s\r\n]+)/);
+                    if (codeMatch) rowEmpCode = codeMatch[1].trim();
+                }
+                if (!rowEmpName) {
+                    rowEmpName = (row.textContent || '').toLowerCase();
+                }
+
+                var rowEmpCodeNorm = rowEmpCode.replace(/^0+/, '');
+                var fullText = (row.textContent || row.innerText || '').toLowerCase();
+
+                var matchesAnyToken = false;
                 for (var j = 0; j < tokens.length; j++) {
-                    if (text.indexOf(tokens[j]) !== -1) {
-                        matches = true;
-                        break;
+                    var token = tokens[j];
+                    var isNumeric = /^\d+$/.test(token);
+
+                    if (isNumeric) {
+                        // كود الموظف: مطابقة دقيقة فقط (Exact Match) مع مراعاة الأصفار البادئة (165 يطابق 165 أو 0165 ولا يطابق 5165 أو 4165)
+                        var tokenNorm = token.replace(/^0+/, '');
+                        if (rowEmpCode === token || (tokenNorm && rowEmpCodeNorm === tokenNorm)) {
+                            matchesAnyToken = true;
+                            break;
+                        }
+                    } else {
+                        // اسم الموظف: بحث بالاحتواء
+                        if (rowEmpName.indexOf(token) !== -1 || fullText.indexOf(token) !== -1) {
+                            matchesAnyToken = true;
+                            break;
+                        }
                     }
                 }
-                rows[i].style.display = matches ? '' : 'none';
+
+                row.style.display = matchesAnyToken ? '' : 'none';
             }
         };
 

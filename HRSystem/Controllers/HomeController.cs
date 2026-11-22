@@ -211,22 +211,14 @@ namespace HRSystem.Controllers
             if (!string.IsNullOrEmpty(searchTerm))
             {
                 var matchingEmpCodes = await ResolveEmployeeCodesAsync(searchTerm);
-                var trimmedSearch = searchTerm.Trim();
 
                 if (matchingEmpCodes.Any())
                 {
-                    if (matchingEmpCodes.Count <= 100)
-                    {
-                        baseQuery = baseQuery.Where(l => matchingEmpCodes.Contains(l.EmployeeCode) || l.EmployeeCode.Contains(trimmedSearch));
-                    }
-                    else
-                    {
-                        baseQuery = baseQuery.Where(l => matchingEmpCodes.Contains(l.EmployeeCode));
-                    }
+                    baseQuery = baseQuery.Where(l => matchingEmpCodes.Contains(l.EmployeeCode));
                 }
                 else
                 {
-                    baseQuery = baseQuery.Where(l => l.EmployeeCode.Contains(trimmedSearch));
+                    baseQuery = baseQuery.Where(l => false);
                 }
             }
 
@@ -1062,26 +1054,31 @@ namespace HRSystem.Controllers
                 var term = rawTerm.Trim();
                 if (string.IsNullOrEmpty(term)) continue;
 
-                matchingCodes.Add(term);
-                var unpadded = term.TrimStart('0');
-                if (!string.IsNullOrEmpty(unpadded))
-                {
-                    matchingCodes.Add(unpadded);
-                    matchingCodes.Add(unpadded.PadLeft(4, '0'));
-                    matchingCodes.Add(unpadded.PadLeft(5, '0'));
-                }
-
                 bool isNumeric = term.All(char.IsDigit);
 
                 if (isNumeric)
                 {
+                    // مطابقة دقيقة للكود فقط (Exact Match) مع مراعاة الأصفار البادئة (مثلاً 165 يطابق 165 أو 0165)
+                    // ولا يجلب بتاتاً الأكواد التي تحتويه كجزء منها مثل 5165 أو 4165
+                    var unpadded = term.TrimStart('0');
+                    var variants = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { term };
+                    if (!string.IsNullOrEmpty(unpadded))
+                    {
+                        variants.Add(unpadded);
+                        variants.Add(unpadded.PadLeft(4, '0'));
+                        variants.Add(unpadded.PadLeft(5, '0'));
+                        variants.Add(unpadded.PadLeft(6, '0'));
+                    }
+
+                    foreach (var v in variants)
+                    {
+                        matchingCodes.Add(v);
+                    }
+
+                    var variantList = variants.ToList();
                     var foundEmpCodes = await _context.Employees
                         .AsNoTracking()
-                        .Where(e => e.No == term || 
-                                    (unpadded != "" && e.No == unpadded) || 
-                                    e.No.Contains(term) ||
-                                    (unpadded != "" && e.No.Contains(unpadded)) ||
-                                    e.SearchName.Contains(term))
+                        .Where(e => variantList.Contains(e.No))
                         .Select(e => e.No)
                         .ToListAsync();
 
