@@ -160,7 +160,7 @@ namespace HRSystem.Controllers
 
             var channels = Enumerable.Range(1, deviceInfo.nChanNum).Select(i => new {
                 id = i,
-                name = "Camera " + i
+                name = "Channel " + i
             });
 
             DahuaNetSDK.CLIENT_Logout(loginId);

@@ -10,10 +10,14 @@
                     <select id="dvrSelect" class="form-control" onchange="loadCameras()">
                         <option value="">اختر جهاز الـ DVR</option>
                         @foreach (var dvr in Model) {
-                            <option value="@dvr.Id">@dvr.DvrName</option>
+                            var statusClass = dvr.Status == "متصل" ? "text-success" : dvr.Status == "فشل الاتصال" ? "text-danger" : "text-muted";
+                            <option value="@dvr.Id" data-status="@dvr.Status" data-status-class="@statusClass">
+                                @dvr.DvrName
+                            </option>
                         }
                     </select>
                     <hr />
+                    <div id="dvrStatusBadge" class="mt-2 mb-2"></div>
                     <div id="cameraList"></div>
                 </div>
             </div>
@@ -38,13 +42,29 @@
                         <div class="col-md-3">
                             <select id="addBranchId" class="form-control"></select>
                         </div>
-                        <div class="col-md-2"><input type="text" id="addDvrName" class="form-control" placeholder="اسم الجهاز" required /></div>
-                        <div class="col-md-2"><input type="text" id="addLocalIp" class="form-control" placeholder="IP مثل 192.168.1.108" required /></div>
-                        <div class="col-md-1"><input type="number" id="addVpnPort" class="form-control" value="37777" required /></div>
-                        <div class="col-md-2"><input type="text" id="addUsername" class="form-control" placeholder="اسم المستخدم" required /></div>
-                        <div class="col-md-1"><input type="password" id="addPassword" class="form-control" placeholder="كلمة المرور" required /></div>
-                        <div class="col-md-1"><button type="submit" class="btn btn-primary w-100">إضافة</button></div>
+                        <div class="col-md-2">
+                            <input type="text" id="addDvrName" class="form-control" placeholder="اسم الجهاز" required />
+                        </div>
+                        <div class="col-md-2">
+                            <input type="text" id="addLocalIp" class="form-control" placeholder="IP جهاز الـ DVR (مثل 192.168.1.108)" required />
+                        </div>
+                        <div class="col-md-1">
+                            <input type="number" id="addVpnPort" class="form-control" value="37777" required />
+                        </div>
+                        <div class="col-md-2">
+                            <input type="text" id="addUsername" class="form-control" placeholder="اسم المستخدم" required />
+                        </div>
+                        <div class="col-md-1">
+                            <input type="password" id="addPassword" class="form-control" placeholder="كلمة المرور" required />
+                        </div>
+                        <div class="col-md-1 d-flex align-items-end">
+                            <button type="submit" class="btn btn-primary w-100">إضافة</button>
+                        </div>
                     </form>
+                    <hr class="mt-3 mb-2" />
+                    <div class="d-grid">
+                        <button class="btn btn-outline-secondary w-100" onclick="testSelectedDvr()">اختبار اتصال الجهاز المحدد</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -79,7 +99,9 @@
                 },
                 success: function(data) {
                     if (data.success) {
-                        Swal.fire({ icon: 'success', title: 'تم!', text: data.message }).then(function() { location.reload(); });
+                        Swal.fire({ icon: 'success', title: 'تم!', text: data.message }).then(function() {
+                            location.reload();
+                        });
                     } else {
                         Swal.fire({ icon: 'error', title: 'خطأ', text: data.message });
                     }
@@ -89,15 +111,55 @@
             return false;
         }
 
+        function testSelectedDvr() {
+            var dvrId = $('#dvrSelect').val();
+            if (!dvrId) {
+                Swal.fire({ icon: 'warning', title: 'تنبيه', text: 'اختر جهاز DVR أولاً' });
+                return;
+            }
+            $.post('/Dahua/TestDvrFromUi?id=' + dvrId, function(data) {
+                if (data.success) {
+                    Swal.fire({ icon: 'success', title: 'تم الاتصال', text: data.message });
+                    updateDvrStatus(dvrId, 'متصل', 'text-success');
+                } else {
+                    Swal.fire({ icon: 'error', title: 'فشل الاتصال', text: data.message });
+                    updateDvrStatus(dvrId, 'فشل الاتصال', 'text-danger');
+                }
+                loadCameras();
+            }).fail(function() {
+                Swal.fire({ icon: 'error', title: 'خطأ', text: 'فشل الاتصال بالسيرفر' });
+            });
+        }
+
+        function updateDvrStatus(dvrId, status, cssClass) {
+            $('#dvrSelect option[value="' + dvrId + '"]').attr('data-status', status).attr('data-status-class', cssClass);
+            var badgeHtml = '<span class="badge ' + cssClass + '">' + status + '</span>';
+            $('#dvrStatusBadge').html('حالة الجهاز: ' + badgeHtml);
+        }
+
         function loadCameras() {
             var dvrId = $('#dvrSelect').val();
-            if (!dvrId) return;
+            if (!dvrId) {
+                $('#dvrStatusBadge').html('');
+                $('#cameraList').html('');
+                return;
+            }
+
+            var status = $('#dvrSelect option:selected').data('status');
+            var statusClass = $('#dvrSelect option:selected').data('status-class');
+            var badgeHtml = status ? '<span class="badge ' + statusClass + '">' + status + '</span>' : '<span class="badge text-muted">لم يتم الفحص</span>';
+            $('#dvrStatusBadge').html('حالة الجهاز: ' + badgeHtml);
+
             $('#cameraList').html('<div class="text-center"><i class="fas fa-spinner fa-spin"></i> جاري جلب الكاميرات...</div>');
             $.get('/Dahua/GetChannels/' + dvrId, function(data) {
                 var list = $('#cameraList');
                 list.empty();
                 if (data && data.success === false) {
-                    list.html('<div class="alert alert-danger">فشل الاتصال بالـ DVR</div>');
+                    list.html('<div class="alert alert-danger">فشل الاتصال بالـ DVR (تأكد من IP / كلمة المرور)</div>');
+                    return;
+                }
+                if (!data || data.length === 0) {
+                    list.html('<div class="alert alert-warning">لا توجد كاميرات متاحة على هذا الجهاز</div>');
                     return;
                 }
                 data.forEach(function(cam) {
