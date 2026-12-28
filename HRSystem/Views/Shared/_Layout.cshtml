@@ -443,6 +443,16 @@
                                 <i class="fas fa-id-card-clip"></i> <span>أسماء البصمة</span>
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Staff" ? "active" : "")" asp-controller="Staff" asp-action="Index" data-tab-id="staff" data-tab-title="staff" data-tab-icon="fas fa-user-plus">
+                                <i class="fas fa-user-plus"></i> <span>staff</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Dahua" && ViewContext.RouteData.Values["Action"]?.ToString() == "SmartViewer" ? "active" : "")" asp-controller="Dahua" asp-action="SmartViewer" data-tab-id="smartviewer" data-tab-title="Smart Viewer" data-tab-icon="fas fa-video">
+                                <i class="fas fa-video text-danger"></i> <span>Smart Viewer</span>
+                            </a>
+                        </li>
                     </ul>
                     
                     <div class="d-flex align-items-center gap-2">
@@ -532,8 +542,10 @@
            1. PROFESSIONAL TOAST ALERTS (SweetAlert2 Toast Mixin & Safe Wrapper)
         ------------------------------------------------------------- */
         (function() {
-            var swalAvailable = typeof Swal !== 'undefined' && typeof Swal.mixin === 'function';
-            window.Toast = swalAvailable ? Swal.mixin({
+            var swalAvailable = typeof Swal !== 'undefined' && typeof Swal.fire === 'function';
+            const nativeSwalFire = swalAvailable ? Swal.fire.bind(Swal) : null;
+
+            const toastBaseConfig = {
                 toast: true,
                 position: 'top-end',
                 showConfirmButton: false,
@@ -554,7 +566,15 @@
                         toast.addEventListener('mouseleave', Swal.resumeTimer);
                     }
                 }
-            }) : {
+            };
+
+            window.Toast = swalAvailable ? {
+                fire: function(opts) {
+                    const merged = Object.assign({}, toastBaseConfig, (typeof opts === 'object' && opts !== null) ? opts : { title: String(opts || '') });
+                    merged.toast = true;
+                    return nativeSwalFire(merged);
+                }
+            } : {
                 fire: function(opts) {
                     console.log('Toast:', opts);
                     return Promise.resolve();
@@ -570,7 +590,6 @@
             };
 
             if (swalAvailable) {
-                const nativeSwalFire = Swal.fire.bind(Swal);
                 Swal.fire = function(...args) {
                     if (args.length === 0) return nativeSwalFire(...args);
 
@@ -714,6 +733,11 @@
                 initialTitle = 'أسماء البصمة';
                 initialIcon = 'fas fa-id-card-clip';
                 initialUrl = '/Fingerprint/ManageNames';
+            } else if (currentCtrl === 'Staff') {
+                initialTabId = 'staff';
+                initialTitle = 'staff';
+                initialIcon = 'fas fa-user-plus';
+                initialUrl = '/Staff/Index';
             }
 
             function createTabPill(id, title, url, icon, closable, isMain) {

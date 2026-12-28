@@ -62,6 +62,112 @@ namespace HRSystem.Controllers
         }
 
         [HttpPost]
+        public async Task<IActionResult> AddDvrFromUi(int branchId, string dvrName, string localIp, int vpnPort, string username, string password)
+        {
+            if (branchId == 0 || string.IsNullOrWhiteSpace(dvrName) || string.IsNullOrWhiteSpace(localIp) || vpnPort <= 0 || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+                return Json(new { success = false, message = "جميع الحقول مطلوبة!" });
+            try
+            {
+                var dvr = new DvrDevice { BranchId = branchId, DvrName = dvrName, LocalIp = localIp, VpnPort = vpnPort, Username = username, Password = password, Status = "لم يتم الفحص بعد" };
+                _context.DvrDevices.Add(dvr);
+                await _context.SaveChangesAsync();
+                return Json(new { success = true, message = "تم إضافة جهاز DVR بنجاح!", dvr = dvr.Id });
+            }
+            catch (Exception ex) { return Json(new { success = false, message = $"فشل الإضافة: {ex.Message}" }); }
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> DeleteDvrFromUi(int id)
+        {
+            var dvr = await _context.DvrDevices.FindAsync(id);
+            if (dvr == null) return Json(new { success = false, message = "جهاز الـ DVR غير موجود." });
+            try { _context.DvrDevices.Remove(dvr); await _context.SaveChangesAsync(); return Json(new { success = true, message = "تم حذف جهاز الـ DVR بنجاح." }); }
+            catch (Exception ex) { return Json(new { success = false, message = $"فشل الحذف: {ex.Message}" }); }
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> TestDvrFromUi(int id)
+        {
+            var dvr = await _context.DvrDevices.Include(d => d.Branch).FirstOrDefaultAsync(d => d.Id == id);
+            if (dvr == null) return Json(new { success = false, message = "جهاز الـ DVR غير موجود." });
+            var branchVpnIp = dvr.Branch?.VpnIp;
+            string ipToConnect = string.IsNullOrEmpty(branchVpnIp) ? dvr.LocalIp : branchVpnIp;
+            try { EnsureSDKInitialized(); } catch (Exception ex) { return Json(new { success = false, message = $"فشل تهيئة الـ SDK: {ex.Message}" }); }
+            var deviceInfo = new DahuaNetSDK.NET_DEVICEINFO_Ex();
+            int errorCode = 0;
+            IntPtr loginId = DahuaNetSDK.CLIENT_LoginEx2(ipToConnect, (ushort)dvr.VpnPort, dvr.Username, dvr.Password, 0, IntPtr.Zero, ref deviceInfo, ref errorCode);
+            if (loginId == IntPtr.Zero)
+            {
+                int lastError = DahuaNetSDK.CLIENT_GetLastError();
+                dvr.Status = "فشل الاتصال";
+                await _context.SaveChangesAsync();
+                return Json(new { success = false, message = $"فشل الاتصال: {GetErrorDescription(lastError)}" });
+            }
+            dvr.Status = "متصل";
+            dvr.LastSyncTime = DateTime.Now;
+            await _context.SaveChangesAsync();
+            DahuaNetSDK.CLIENT_Logout(loginId);
+            return Json(new { success = true, message = "تم الاتصال بنجاح!" });
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetDvrInfo(int id)
+        {
+            var dvr = await _context.DvrDevices.Include(d => d.Branch).FirstOrDefaultAsync(d => d.Id == id);
+            if (dvr == null) return Json(new { success = false });
+            var branchVpnIp = dvr.Branch?.VpnIp;
+            string ipToConnect = string.IsNullOrEmpty(branchVpnIp) ? dvr.LocalIp : branchVpnIp;
+            try { EnsureSDKInitialized(); } catch { return Json(new { success = false }); }
+            var deviceInfo = new DahuaNetSDK.NET_DEVICEINFO_Ex();
+            int errorCode = 0;
+            IntPtr loginId = DahuaNetSDK.CLIENT_LoginEx2(ipToConnect, (ushort)dvr.VpnPort, dvr.Username, dvr.Password, 0, IntPtr.Zero, ref deviceInfo, ref errorCode);
+            if (loginId == IntPtr.Zero) return Json(new { success = false });
+            var serial = Encoding.ASCII.GetString(deviceInfo.sSerialNumber ?? new byte[0]).Trim('\0');
+            DahuaNetSDK.CLIENT_Logout(loginId);
+            return Json(new { success = true, serialNumber = serial, channels = deviceInfo.nChanNum, disks = deviceInfo.nDiskNum, type = deviceInfo.nDVRType });
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetBranchesForDvr()
+        {
+            var branches = await _context.Branches.Where(b => b.IsActive == true).Select(b => new { b.BranchId, b.BranchName }).ToListAsync();
+            return Json(branches);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> SmartViewer()
+        {
+            var dvrs = await _context.DvrDevices.ToListAsync();
+            return View(dvrs);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetChannels(int id)
+        {
+            var dvr = await _context.DvrDevices.Include(d => d.Branch).FirstOrDefaultAsync(d => d.Id == id);
+            if (dvr == null) return Json(new { success = false });
+
+            var branchVpnIp = dvr.Branch?.VpnIp;
+            string ipToConnect = string.IsNullOrEmpty(branchVpnIp) ? dvr.LocalIp : branchVpnIp;
+
+            try { EnsureSDKInitialized(); } catch { return Json(new { success = false }); }
+            
+            var deviceInfo = new DahuaNetSDK.NET_DEVICEINFO_Ex();
+            int errorCode = 0;
+            IntPtr loginId = DahuaNetSDK.CLIENT_LoginEx2(ipToConnect, (ushort)dvr.VpnPort, dvr.Username, dvr.Password, 0, IntPtr.Zero, ref deviceInfo, ref errorCode);
+            
+            if (loginId == IntPtr.Zero) return Json(new { success = false });
+
+            var channels = Enumerable.Range(1, deviceInfo.nChanNum).Select(i => new {
+                id = i,
+                name = "Camera " + i
+            });
+
+            DahuaNetSDK.CLIENT_Logout(loginId);
+            return Json(channels);
+        }
+
+        [HttpPost]
         public async Task<IActionResult> AddDvr(int branchId, string dvrName, string localIp, int vpnPort, string username, string password)
         {
             if (branchId == 0 || string.IsNullOrEmpty(dvrName) || string.IsNullOrEmpty(localIp) || vpnPort == 0 || string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
@@ -407,13 +513,15 @@ namespace HRSystem.Controllers
             string listenIp = string.IsNullOrEmpty(branchVpnIp) ? "0.0.0.0" : branchVpnIp;
             string connectIp = dvr.LocalIp;
             int port = dvr.VpnPort;
+            int webPort = 9099; // Using 9099 for web access
 
             try
             {
+                // Proxy for SDK (37777)
                 var netshInfo = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = "cmd.exe",
-                    Arguments = $"/c netsh interface portproxy add v4tov4 listenaddress={listenIp} listenport={port} connectaddress={connectIp} connectport={port}",
+                    Arguments = $"/c netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport={port} connectaddress={connectIp} connectport={port}",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
@@ -424,11 +532,31 @@ namespace HRSystem.Controllers
                 string netshOutput = await netshProcess.StandardOutput.ReadToEndAsync();
                 string netshError = await netshProcess.StandardError.ReadToEndAsync();
                 await netshProcess.WaitForExitAsync();
+                await netshProcess.WaitForExitAsync();
 
+                // Proxy for Web (80 -> 9099)
+                var netshWebInfo = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/c netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport={webPort} connectaddress={connectIp} connectport=80",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                using var netshWebProcess = System.Diagnostics.Process.Start(netshWebInfo);
+                string netshWebOutput = await netshWebProcess.StandardOutput.ReadToEndAsync();
+                string netshWebError = await netshWebProcess.StandardError.ReadToEndAsync();
+                await netshWebProcess.WaitForExitAsync();
+                await netshWebProcess.WaitForExitAsync();
+
+                // Firewall Rules
                 var fwInfo = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = "cmd.exe",
-                    Arguments = $"/c netsh advfirewall firewall add rule name=\"Dahua DVR Proxy {port}\" dir=in action=allow protocol=TCP localport={port}",
+                    Arguments = $"/c netsh advfirewall firewall add rule name=\"DVR_Proxy_{port}\" dir=in action=allow protocol=TCP localport={port} & " +
+                                $"netsh advfirewall firewall add rule name=\"DVR_Web_Proxy_{webPort}\" dir=in action=allow protocol=TCP localport={webPort}",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
@@ -446,7 +574,8 @@ namespace HRSystem.Controllers
                 }
                 else
                 {
-                    string errMsg = string.IsNullOrEmpty(netshError) ? fwError : netshError;
+                    string errMsg = string.IsNullOrEmpty(netshError) && string.IsNullOrEmpty(netshWebError) ? fwError : (string.IsNullOrEmpty(netshError) ? netshWebError : netshError);
+                    return Json(new { success = false, message = $"فشل التشغيل. تأكد من تشغيل السيرفر بصلاحيات المسؤول (Administrator). التفاصيل: {errMsg}" });
                     return Json(new { success = false, message = $"فشل التشغيل. تأكد من تشغيل السيرفر بصلاحيات المسؤول (Administrator). التفاصيل: {errMsg}" });
                 }
             }
