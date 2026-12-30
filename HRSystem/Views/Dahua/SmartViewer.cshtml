@@ -151,7 +151,7 @@
             $('#dvrStatusBadge').html('حالة الجهاز: ' + badgeHtml);
 
             $('#cameraList').html('<div class="text-center"><i class="fas fa-spinner fa-spin"></i> جاري جلب الكاميرات...</div>');
-            $.get('/Dahua/GetChannels/' + dvrId, function(data) {
+            $.get('/Dahua/GetChannels/' + dvrId + '?t=' + Date.now(), function(data) {
                 var list = $('#cameraList');
                 list.empty();
                 if (data && data.success === false) {
